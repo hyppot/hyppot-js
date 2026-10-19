@@ -1,6 +1,6 @@
 {
   "name": "hyppot-browser",
-  "version": "0.3.1",
+  "version": "0.4.1",
   "description": "Hyppot SDK in Javascript/Typescript",
   "author": "Hyppot (https://hyppot.com)",
   "license": "Apache-2.0",

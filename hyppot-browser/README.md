@@ -8,4 +8,4 @@ The documentation of the library is available at https://hyppot.com/docs
 ## License
 https://hyppot.com/terms-of-service
 
-Copyright © Hyppot 2025
+Copyright © Hyppot 2026
