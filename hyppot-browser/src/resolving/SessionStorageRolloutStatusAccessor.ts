@@ -6,6 +6,7 @@ import type { IVariantInstance } from "@hyppot/types";
 export class SessionStorageRolloutStatusAccessor implements IRolloutStatusAccessor {
   private readonly apiClient: ExperimentApiClient;
   private static cachedData: { userId: string, data: string } | null = null;
+  private commitGeneration = 0;
 
   constructor(baseUrl: string, private experimentStatusKey: string) {
     this.apiClient = new ExperimentApiClient(baseUrl);
@@ -21,8 +22,21 @@ export class SessionStorageRolloutStatusAccessor implements IRolloutStatusAccess
       return Promise.resolve();
     }
 
+    return this.fetchAndCommit(userId);
+  }
+
+  refreshForUser(userId: string): Promise<void> {
+    return this.fetchAndCommit(userId);
+  }
+
+  private fetchAndCommit(userId: string): Promise<void> {
+    const generation = ++this.commitGeneration;
     return this.apiClient.getForUser(userId)
       .then(data => {
+        if (generation !== this.commitGeneration) {
+          return;
+        }
+
         const encodedData = this.encode(userId, data);
         SessionStorageRolloutStatusAccessor.cachedData = { userId, data };
         this.trySetInSessionStorage(encodedData);

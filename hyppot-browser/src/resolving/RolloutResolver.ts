@@ -8,6 +8,8 @@ import type { IVariantInstance } from "@hyppot/types";
 export class RolloutResolver implements IRolloutResolver {
   private currentUser: string | null = null;
   private _isReady = false;
+  private _initializeGeneration = 0;
+  private _experimentRefreshTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private _statusAccessor: IRolloutStatusAccessor, private _tracker: IRolloutTracker, private _config: HyppotConfiguration) { }
 
@@ -16,12 +18,17 @@ export class RolloutResolver implements IRolloutResolver {
   }
 
   public async initialize(userId: string): Promise<void> {
+    const generation = ++this._initializeGeneration;
     this._isReady = false;
     this.currentUser = userId;
-    await this._statusAccessor.downloadForUser(userId)
-      .then(() => {
-        this._isReady = true;
-      });
+    this.stopExperimentRefresh();
+    await this._statusAccessor.downloadForUser(userId);
+    if (generation !== this._initializeGeneration) {
+      return;
+    }
+
+    this._isReady = true;
+    this.startExperimentRefresh();
   }
 
   public resolveExperiment(experimentId: string): ResolvedVariant | null {
@@ -68,5 +75,29 @@ export class RolloutResolver implements IRolloutResolver {
     }
 
     return featureToggles;
+  }
+
+  private startExperimentRefresh(): void {
+    this.stopExperimentRefresh();
+    const intervalMs = this._config.experimentRefreshIntervalMs;
+    if (intervalMs == null || intervalMs <= 0 || typeof window === 'undefined') {
+      return;
+    }
+
+    this._experimentRefreshTimer = setInterval(() => {
+      const userId = this.currentUser;
+      if (!userId) {
+        return;
+      }
+
+      void this._statusAccessor.refreshForUser(userId);
+    }, intervalMs);
+  }
+
+  private stopExperimentRefresh(): void {
+    if (this._experimentRefreshTimer !== null) {
+      clearInterval(this._experimentRefreshTimer);
+      this._experimentRefreshTimer = null;
+    }
   }
 }
