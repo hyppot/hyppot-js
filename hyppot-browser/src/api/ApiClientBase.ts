@@ -1,3 +1,5 @@
+import { ApiError } from "./ApiError";
+
 export class ApiClientBase {
   constructor(private readonly basePath: string) { }
 
@@ -55,6 +57,36 @@ export class ApiClientBase {
     return undefined as T;
   }
 
+  /**
+   * POST that only needs the status. The body of a successful response is not read.
+   * keepalive lets the request finish after the page is closed or navigated away.
+   * A request without an answer after timeoutMs is aborted.
+   */
+  protected async postForStatus(path: string, body: object, timeoutMs: number | null): Promise<void> {
+    const controller = timeoutMs && timeoutMs > 0 && typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs as number) : null;
+    try {
+      const response = await fetch(this.formatUrl(path), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify(body),
+        keepalive: true,
+        signal: controller ? controller.signal : undefined
+      });
+
+      if (!response.ok) {
+        await this.handleErrorResponse(response);
+      }
+    } finally {
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+    }
+  }
+
   private formatUrl(path: string): string {
     return `${this.basePath}/${path.replace(/^\//, '')}`;
   }
@@ -80,24 +112,26 @@ export class ApiClientBase {
             }
           }
 
-          throw new Error(errorMessages.join("; "));
+          throw new ApiError(errorMessages.join("; "), response.status);
         }
 
         // Handle other JSON error responses
         if (errorData.title) {
-          throw new Error(errorData.title);
+          throw new ApiError(errorData.title, response.status);
         }
 
-        throw new Error(`HTTP request failed: ${response.status}`);
+        throw new ApiError(`HTTP request failed: ${response.status}`, response.status);
       } catch (parseError) {
-        // If JSON parsing fails, fall back to text
-        const errorText = await response.text();
-        throw new Error(errorText || `HTTP request failed: ${response.status}`);
+        if (parseError instanceof ApiError) {
+          throw parseError;
+        }
+
+        throw new ApiError(`HTTP request failed: ${response.status}`, response.status);
       }
     } else {
       // Handle non-JSON error responses
       const errorText = await response.text();
-      throw new Error(errorText || `HTTP request failed: ${response.status}`);
+      throw new ApiError(errorText || `HTTP request failed: ${response.status}`, response.status);
     }
   }
 }

@@ -40,6 +40,8 @@ export class RolloutResolver implements IRolloutResolver {
         variant: experiment.variant,
         eventDate: new Date(),
         user: this.currentUser ?? ''
+      }).catch(() => {
+        // The impression stays queued and is retried. Nothing awaits this promise.
       });
     }
     return experiment;

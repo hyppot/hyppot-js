@@ -11,7 +11,8 @@
     "build": "npm run build -w hyppot-types && npm run build -w hyppot-browser",
     "clean": "npm run clean -ws --if-present",
     "dev": "npm run dev -w hyppot-browser",
-    "lint": "npm run lint -ws --if-present"
+    "lint": "npm run lint -ws --if-present",
+    "test": "npm run build -w hyppot-types && npm run test -w hyppot-browser"
   },
   "engines": {
     "node": ">=18"

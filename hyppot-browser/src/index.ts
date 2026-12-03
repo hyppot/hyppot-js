@@ -8,11 +8,18 @@ import { SessionStorageRolloutStatusAccessor } from "./resolving/SessionStorageR
 import { RolloutTracker } from "./tracking/ExperimentTracker";
 import { IRolloutTracker } from "./tracking/IExperimentTracker";
 import { TrackingApiClient } from "./tracking/TrackingApiClient";
+
 export function configureHyppot(configure: (config: HyppotConfiguration) => void): { resolver: IRolloutResolver, tracker: IRolloutTracker } {
   const config = new HyppotConfiguration();
   configure(config);
-  var baseUrl = new URL(config.baseUrl + config.prefix).toString();
-  const tracker = new RolloutTracker(new TrackingApiClient(baseUrl));
+  const base = config.baseUrl.replace(/\/+$/, "");
+  const prefix = config.prefix.startsWith("/") ? config.prefix : `/${config.prefix}`;
+  const baseUrl = new URL(`${base}${prefix}`).toString();
+  const tracker = new RolloutTracker(
+    new TrackingApiClient(baseUrl, config.trackingRequestTimeoutMs),
+    config.eventQueueStorageKey,
+    { maxEvents: config.eventQueueMaxEvents, maxAgeMs: config.eventQueueMaxAgeMs }
+  );
   return {
     resolver: new RolloutResolver(new SessionStorageRolloutStatusAccessor(baseUrl, config.experimentStatusKey), tracker, config),
     tracker: tracker

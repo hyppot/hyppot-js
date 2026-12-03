@@ -7,7 +7,7 @@ export class ExperimentApiClient extends ApiClientBase {
   }
 
   async getForUser(userId: string): Promise<string> {
-    return super.getPlain(`?userId=${userId}`);
+    return super.getPlain(`?userId=${encodeURIComponent(userId)}`);
   }
 }
 

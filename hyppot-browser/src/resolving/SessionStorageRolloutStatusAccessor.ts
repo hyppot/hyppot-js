@@ -6,19 +6,24 @@ import type { IVariantInstance } from "@hyppot/types";
 export class SessionStorageRolloutStatusAccessor implements IRolloutStatusAccessor {
   private readonly apiClient: ExperimentApiClient;
   private static cachedData: { userId: string, data: string } | null = null;
+  private static readonly segmentSeparator = ".";
   private commitGeneration = 0;
+  private activeUserId: string | null = null;
 
   constructor(baseUrl: string, private experimentStatusKey: string) {
     this.apiClient = new ExperimentApiClient(baseUrl);
   }
 
   downloadForUser(userId: string): Promise<void> {
+    this.activeUserId = userId;
     if (this.hasCachedDataForUser(userId)) {
+        this.commitGeneration++;
         return Promise.resolve();
     }
 
     const sessionData = this.tryGetFromSessionStorage(userId);
     if (sessionData) {
+      this.commitGeneration++;
       return Promise.resolve();
     }
 
@@ -26,6 +31,7 @@ export class SessionStorageRolloutStatusAccessor implements IRolloutStatusAccess
   }
 
   refreshForUser(userId: string): Promise<void> {
+    this.activeUserId = userId;
     return this.fetchAndCommit(userId);
   }
 
@@ -51,7 +57,7 @@ export class SessionStorageRolloutStatusAccessor implements IRolloutStatusAccess
 
     if (SessionStorageRolloutStatusAccessor.cachedData) {
       const { userId, data } = SessionStorageRolloutStatusAccessor.cachedData;
-      const parts = data.split('.');
+      const parts = data.split(SessionStorageRolloutStatusAccessor.segmentSeparator);
       if (parts.length < 2) {
         return fallback;
       }
@@ -63,7 +69,7 @@ export class SessionStorageRolloutStatusAccessor implements IRolloutStatusAccess
       };
     }
 
-    return this.tryGetFromSessionStorage() ?? fallback;
+    return this.tryGetFromSessionStorage(this.activeUserId ?? undefined) ?? fallback;
   }
 
   private tryGetFromSessionStorage(userId?: string): ICachedRolloutStatus | null {
@@ -74,8 +80,8 @@ export class SessionStorageRolloutStatusAccessor implements IRolloutStatusAccess
         return null;
       }
 
-      const parts = storedData.split(',');
-      if (parts.length < 2) {
+      const parts = storedData.split(SessionStorageRolloutStatusAccessor.segmentSeparator);
+      if (parts.length !== 3) {
         return null;
       }
 
@@ -88,7 +94,7 @@ export class SessionStorageRolloutStatusAccessor implements IRolloutStatusAccess
       return {
         user: storedUserId,
         experiments: this.decode<IVariantInstance[]>(parts[1]),
-        featureToggles: []
+        featureToggles: this.decode<IVariantInstance[]>(parts[2])
       };
     } catch {
       // Treat as no data if someone tampered with the session storage
@@ -111,7 +117,7 @@ export class SessionStorageRolloutStatusAccessor implements IRolloutStatusAccess
   }
 
   private encode(userId: string, data: string): string {
-    return `${btoa(userId)}.${data}`;
+    return `${btoa(userId)}${SessionStorageRolloutStatusAccessor.segmentSeparator}${data}`;
   }
 
   private hasCachedDataForUser(userId: string): boolean {

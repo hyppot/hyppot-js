@@ -2,15 +2,15 @@ import { ApiClientBase } from "../api/ApiClientBase";
 import type { IExperimentConversionModel, IExperimentImpressionModel } from "@hyppot/types";
 
 export class TrackingApiClient extends ApiClientBase {
-    constructor(baseUrl: string) {
+    constructor(baseUrl: string, private readonly timeoutMs: number | null = null) {
         super(baseUrl);
     }
 
     async trackImpression(impression: IExperimentImpressionModel): Promise<void> {
-        return this.post<void>(`track/impression`, impression);
+        return this.postForStatus(`track/impression`, impression, this.timeoutMs);
     }
 
     async trackConversion(conversion: IExperimentConversionModel): Promise<void> {
-        return this.post<void>(`track/conversion`, conversion);
+        return this.postForStatus(`track/conversion`, conversion, this.timeoutMs);
     }
 }

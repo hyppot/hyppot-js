@@ -19,7 +19,8 @@
   "types": "./dist/index.d.ts",
   "scripts": {
     "build": "microbundle",
-    "dev": "microbundle watch"
+    "dev": "microbundle watch",
+    "test": "microbundle && node --test --test-concurrency=1 test/event-queue.test.mjs && tsc -p tsconfig.unit.json && node ../.test-build/resolving/SessionStorageRolloutStatusAccessor.test.js"
   },
   "engines": {
     "node": ">=10"

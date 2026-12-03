@@ -1,7 +1,17 @@
+export const defaultEventQueueStorageKey = "Hyppot_Events";
+
 export class HyppotConfiguration {
   prefix: string = '/hyppot';
   baseUrl: string = 'http://localhost:8080';
   experimentStatusKey = "Hyppot_Ex";
+  /** localStorage key for impressions and conversions that Hyppot has not accepted yet. */
+  eventQueueStorageKey = defaultEventQueueStorageKey;
+  /** Most events kept in that queue. Past it, impressions are dropped before conversions. */
+  eventQueueMaxEvents: number = 500;
+  /** Events waiting longer than this, in milliseconds, are dropped. Default: 7 days. */
+  eventQueueMaxAgeMs: number = 7 * 24 * 60 * 60 * 1000;
+  /** A tracking request without an answer after this many milliseconds is aborted and retried. */
+  trackingRequestTimeoutMs: number = 10 * 1000;
   configureRequest: (request: any) => void = () => {};
   autoTrackImpressions: boolean = true;
   /** How often to reload assignments, in milliseconds. Null disables automatic refresh. */

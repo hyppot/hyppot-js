@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "rootDir": "src",
+    "outDir": "../.test-build",
+    "declaration": false,
+    "noEmit": false,
+    "composite": false,
+    "skipLibCheck": true
+  },
+  "include": ["src/resolving/SessionStorageRolloutStatusAccessor.test.ts"],
+  "exclude": []
+}
