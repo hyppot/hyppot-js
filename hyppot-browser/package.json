@@ -18,14 +18,15 @@
   "unpkg": "./dist/index.umd.js",
   "types": "./dist/index.d.ts",
   "scripts": {
-    "build": "microbundle",
+    "build": "microbundle && node scripts/inline-types.mjs",
     "dev": "microbundle watch",
-    "test": "microbundle && node --test --test-concurrency=1 test/event-queue.test.mjs && tsc -p tsconfig.unit.json && node ../.test-build/resolving/SessionStorageRolloutStatusAccessor.test.js"
+    "test": "npm run build && node --test --test-concurrency=1 test/event-queue.test.mjs && tsc -p tsconfig.unit.json && node ../.test-build/resolving/SessionStorageRolloutStatusAccessor.test.js"
   },
   "engines": {
     "node": ">=10"
   },
   "devDependencies": {
+    "@hyppot/types": "file:../hyppot-types",
     "@testing-library/jest-dom": "^4.2.4",
     "@types/jest": "^25.1.4",
     "@types/node": "^12.12.38",
@@ -52,11 +53,5 @@
   },
   "files": [
     "dist"
-  ],
-  "bundledDependencies": [
-    "@hyppot/types"
-  ],
-  "dependencies": {
-    "@hyppot/types": "file:../hyppot-types"
-  }
+  ]
 }
