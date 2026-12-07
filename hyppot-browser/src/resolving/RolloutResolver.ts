@@ -32,24 +32,27 @@ export class RolloutResolver implements IRolloutResolver {
   }
 
   public resolveExperiment(experimentId: string): ResolvedVariant | null {
-    const instance = this.getAllExperiments().filter((e: IVariantInstance) => e.rollout === experimentId);
-    const experiment = instance.length ? new ResolvedVariant(instance[0]) : null;
-    if (experiment && this._config.autoTrackImpressions) {
-      this._tracker.trackImpression({
-        experiment: experimentId,
-        variant: experiment.variant,
-        eventDate: new Date(),
-        user: this.currentUser ?? ''
-      }).catch(() => {
-        // The impression stays queued and is retried. Nothing awaits this promise.
-      });
-    }
-    return experiment;
+    const instance = this.getAllExperiments().find((e: IVariantInstance) => e.rollout === experimentId);
+    if (!instance) return null;
+    this.autoTrack({ experiment: experimentId, variant: instance.variant });
+    return new ResolvedVariant(instance);
   }
 
   public resolveFeatureToggle(featureToggleId: string): ResolvedVariant | null {
-    const instance = this.getAllFeatureToggles().filter((e: IVariantInstance) => e.rollout === featureToggleId);
-    return instance.length ? new ResolvedVariant(instance[0]) : null;
+    const instance = this.getAllFeatureToggles().find((e: IVariantInstance) => e.rollout === featureToggleId);
+    if (!instance) return null;
+    // Only toggles that track conversions ask for exposures; reading the others never sends anything.
+    if (instance.trackExposures) {
+      this.autoTrack({ kind: 'featureToggle', experiment: featureToggleId, variant: instance.variant });
+    }
+    return new ResolvedVariant(instance);
+  }
+
+  private autoTrack(impression: { kind?: string; experiment: string; variant: string }): void {
+    if (!this._config.autoTrackImpressions) return;
+    this._tracker.trackImpression({ ...impression, eventDate: new Date(), user: this.currentUser ?? '' }).catch(() => {
+      // The impression stays queued and is retried. Nothing awaits this promise.
+    });
   }
 
   // todo: remove method. or document at least that this will not track impressions

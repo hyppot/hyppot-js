@@ -825,3 +825,22 @@ test('pagehide followed by visibilitychange sends a waiting event once', { concu
     delete globalThis.document;
   }
 });
+
+test('a toggle exposure is not merged into an impression of an experiment with the same ID', { concurrency: false }, async () => {
+  const env = installBrowser(true);
+  const key = 'kind-coalesce';
+  const sdk = await loadSdk();
+  const sent = [];
+  globalThis.fetch = (url, init) => {
+    if (String(url).includes('/track/impression')) {
+      sent.push(JSON.parse(init.body));
+    }
+    return Promise.resolve(emptyOk());
+  };
+  const { tracker } = boot(sdk, env, key);
+  await Promise.all([
+    tracker.trackImpression(impression()),
+    tracker.trackImpression({ ...impression(), kind: 'featureToggle' })
+  ]);
+  assert.deepEqual(sent.map(x => x.kind ?? 'experiment').sort(), ['experiment', 'featureToggle']);
+});

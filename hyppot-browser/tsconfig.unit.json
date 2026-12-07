@@ -10,6 +10,6 @@
     "composite": false,
     "skipLibCheck": true
   },
-  "include": ["src/resolving/SessionStorageRolloutStatusAccessor.test.ts"],
+  "include": ["src/resolving/SessionStorageRolloutStatusAccessor.test.ts", "src/resolving/RolloutResolver.test.ts"],
   "exclude": []
 }

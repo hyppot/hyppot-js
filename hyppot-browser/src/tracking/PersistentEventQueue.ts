@@ -442,6 +442,7 @@ function isSameImpression(queued: QueuedTrackingEvent, incoming: QueuedTrackingE
   const left = queued.payload as IExperimentImpressionModel;
   const right = incoming.payload as IExperimentImpressionModel;
   return left.user === right.user
+    && left.kind === right.kind
     && left.experiment === right.experiment
     && left.variant === right.variant
     && Math.abs(eventTime(incoming) - eventTime(queued)) <= IMPRESSION_COALESCE_MS;
@@ -470,7 +471,7 @@ function trim(events: QueuedTrackingEvent[], limits: EventQueueLimits, pinned: S
     }
 
     const payload = event.payload as IExperimentImpressionModel;
-    const key = `${payload.user}\u0000${payload.experiment}`;
+    const key = `${payload.user}\u0000${payload.kind ?? ""}\u0000${payload.experiment}`;
     if (seen.has(key)) {
       repeated.push(event);
     } else {

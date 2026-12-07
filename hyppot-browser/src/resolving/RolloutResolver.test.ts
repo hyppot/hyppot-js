@@ -1,0 +1,95 @@
+import { HyppotConfiguration } from "../HyppotConfiguration";
+import { IRolloutTracker } from "../tracking/IExperimentTracker";
+import { ICachedRolloutStatus } from "./ICachedRolloutStatus";
+import { IRolloutStatusAccessor } from "./IRolloutStatusAccessor";
+import { RolloutResolver } from "./RolloutResolver";
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) {
+    throw new Error(message);
+  }
+}
+
+const user = "user-1";
+const status = {
+  user,
+  experiments: [{ rollout: "exp-1", variant: "control", isActiveFeature: false, trackExposures: false, variables: [] }],
+  featureToggles: [
+    { rollout: "with-statistics", variant: "On", isActiveFeature: true, trackExposures: true, variables: [] },
+    { rollout: "plain", variant: "Off", isActiveFeature: false, trackExposures: false, variables: [] }
+  ]
+} as unknown as ICachedRolloutStatus;
+
+const accessor: IRolloutStatusAccessor = {
+  downloadForUser: async () => {},
+  refreshForUser: async () => {},
+  get: () => status
+};
+
+function resolverWith(sent: unknown[], autoTrackImpressions = true): RolloutResolver {
+  const tracker: IRolloutTracker = {
+    trackImpression: async impression => { sent.push(impression); },
+    trackConversion: async () => {}
+  };
+  const config = new HyppotConfiguration();
+  config.autoTrackImpressions = autoTrackImpressions;
+  config.experimentRefreshIntervalMs = null;
+  return new RolloutResolver(accessor, tracker, config);
+}
+
+async function toggleWithStatisticsSendsAnExposure(): Promise<void> {
+  const sent: any[] = [];
+  const resolver = resolverWith(sent);
+  await resolver.initialize(user);
+
+  const toggle = resolver.resolveFeatureToggle("with-statistics");
+
+  assert(toggle?.variant === "On", `variant ${toggle?.variant}`);
+  assert(sent.length === 1, `expected one exposure, got ${sent.length}`);
+  assert(sent[0].kind === "featureToggle", `kind ${sent[0].kind}`);
+  assert(sent[0].experiment === "with-statistics" && sent[0].variant === "On" && sent[0].user === user,
+    `exposure ${JSON.stringify(sent[0])}`);
+}
+
+async function toggleWithoutStatisticsSendsNothing(): Promise<void> {
+  const sent: unknown[] = [];
+  const resolver = resolverWith(sent);
+  await resolver.initialize(user);
+
+  resolver.resolveFeatureToggle("plain");
+
+  assert(sent.length === 0, `expected no exposure, got ${sent.length}`);
+}
+
+async function exposuresFollowAutoTrackImpressions(): Promise<void> {
+  const sent: unknown[] = [];
+  const resolver = resolverWith(sent, false);
+  await resolver.initialize(user);
+
+  resolver.resolveFeatureToggle("with-statistics");
+
+  assert(sent.length === 0, `expected no exposure with autoTrackImpressions off, got ${sent.length}`);
+}
+
+async function experimentImpressionHasNoKind(): Promise<void> {
+  const sent: any[] = [];
+  const resolver = resolverWith(sent);
+  await resolver.initialize(user);
+
+  resolver.resolveExperiment("exp-1");
+
+  assert(sent.length === 1 && sent[0].kind === undefined, `experiment impression ${JSON.stringify(sent[0])}`);
+}
+
+async function main(): Promise<void> {
+  await toggleWithStatisticsSendsAnExposure();
+  await toggleWithoutStatisticsSendsNothing();
+  await exposuresFollowAutoTrackImpressions();
+  await experimentImpressionHasNoKind();
+  console.log("feature toggle exposures: ok");
+}
+
+main().catch(error => {
+  console.error(error);
+  throw error;
+});

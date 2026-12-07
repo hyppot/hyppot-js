@@ -20,7 +20,7 @@
   "scripts": {
     "build": "microbundle && node scripts/inline-types.mjs",
     "dev": "microbundle watch",
-    "test": "npm run build && node --test --test-concurrency=1 test/event-queue.test.mjs && tsc -p tsconfig.unit.json && node ../.test-build/resolving/SessionStorageRolloutStatusAccessor.test.js"
+    "test": "npm run build && node --test --test-concurrency=1 test/event-queue.test.mjs && tsc -p tsconfig.unit.json && node ../.test-build/resolving/SessionStorageRolloutStatusAccessor.test.js && node ../.test-build/resolving/RolloutResolver.test.js"
   },
   "engines": {
     "node": ">=10"
