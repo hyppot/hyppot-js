@@ -876,3 +876,53 @@ test('an impression delivered a moment ago is not sent again', { concurrency: fa
   assert.equal(sent.length, 7, 'a repeat after the window is sent');
   assert.equal(sent[6].eventDate, new Date(start + 31 * 60_000).toISOString());
 });
+
+test('an impression delivered before another variant is still not sent again', { concurrency: false }, async () => {
+  const env = installBrowser(true);
+  const key = 'delivered-a-b-a';
+  const sdk = await loadSdk();
+  const sent = [];
+  globalThis.fetch = (url, init) => {
+    if (String(url).includes('/track/impression')) {
+      sent.push(JSON.parse(init.body));
+    }
+    return Promise.resolve(emptyOk());
+  };
+  const { tracker } = boot(sdk, env, key);
+  const start = Date.parse('2026-01-02T03:00:00.000Z');
+  const at = (minutes, variant) => ({ ...impression(), variant, eventDate: new Date(start + minutes * 60_000) });
+
+  await tracker.trackImpression(at(0, 'A'));
+  await tracker.trackImpression(at(1, 'B'));
+  await tracker.trackImpression(at(2, 'A'));
+  await tracker.trackImpression(at(3, 'B'));
+  assert.deepEqual(sent.map(x => x.variant), ['A', 'B']);
+});
+
+test('the page remembers at most 1000 delivered impressions, forgetting the oldest', { concurrency: false }, async () => {
+  const env = installBrowser(true);
+  const key = 'delivered-limit';
+  const sdk = await loadSdk();
+  const sent = [];
+  globalThis.fetch = (url, init) => {
+    if (String(url).includes('/track/impression')) {
+      sent.push(JSON.parse(init.body));
+    }
+    return Promise.resolve(emptyOk());
+  };
+  const { tracker } = boot(sdk, env, key);
+  const of = (n) => ({ ...impression(), user: `user-${n}` });
+
+  for (let n = 0; n <= 1000; n++) {
+    await tracker.trackImpression(of(n));
+  }
+  assert.equal(sent.length, 1001);
+
+  await tracker.trackImpression(of(1000));
+  await tracker.trackImpression(of(1));
+  assert.equal(sent.length, 1001, 'the 1000 newest are remembered');
+
+  await tracker.trackImpression(of(0));
+  assert.equal(sent.length, 1002, 'the oldest one was forgotten and is sent again');
+  assert.equal(sent[1001].user, 'user-0');
+});
