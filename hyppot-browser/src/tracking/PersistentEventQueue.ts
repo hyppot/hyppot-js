@@ -34,11 +34,13 @@ export const defaultEventQueueLimits: EventQueueLimits = {
 const INITIAL_RETRY_MS = 1000;
 const MAX_RETRY_MS = 30 * 1000;
 // Hyppot ignores a second impression of the same user in the same experiment
-// within ImpressionLength (24 hours by default). A waiting impression for the
-// same user, experiment and variant inside this window is reused instead of
-// queuing another one, so re-renders cannot fill the queue.
+// within ImpressionLength (24 hours by default). An impression of the same
+// user, experiment and variant inside this window, waiting or delivered by
+// this page, is reused instead of sending another one, so re-renders neither
+// fill the queue nor send requests the server would drop.
 const IMPRESSION_COALESCE_MS = 30 * 60 * 1000;
 const MAX_FORGOTTEN_IDS = 1000;
+const MAX_DELIVERED_IMPRESSIONS = 1000;
 
 const queues = new Map<string, PersistentEventQueue>();
 let pageListenersBound = false;
@@ -107,6 +109,8 @@ export class PersistentEventQueue {
   private readonly failures = new Map<string, number>();
   // Ids this page delivered or dropped. A merge with storage must not bring them back.
   private readonly forgotten = new Set<string>();
+  // Event time of the impressions this page delivered, by impressionKey.
+  private readonly deliveredImpressions = new Map<string, number>();
   private readonly storageAvailable: boolean;
   private draining = false;
   private backoffMs = INITIAL_RETRY_MS;
@@ -136,6 +140,9 @@ export class PersistentEventQueue {
     const event = toQueued(kind, payload);
     let existing = this.events.find(item => item.id === event.id);
     if (!existing && kind === "impression" && !payload.deduplicationKey) {
+      if (this.wasDelivered(event)) {
+        return Promise.resolve();
+      }
       existing = this.events.find(item => isSameImpression(item, event));
     }
 
@@ -166,7 +173,7 @@ export class PersistentEventQueue {
       this.send(event).then(
         () => {
           this.sending.delete(event.id);
-          this.delivered(event.id);
+          this.delivered(event);
         },
         error => {
           this.sending.delete(event.id);
@@ -207,7 +214,7 @@ export class PersistentEventQueue {
         }
 
         if (ok) {
-          this.delivered(next.id);
+          this.delivered(next);
           continue;
         }
 
@@ -248,10 +255,33 @@ export class PersistentEventQueue {
     void this.flush();
   }
 
-  private delivered(id: string): void {
+  private delivered(event: QueuedTrackingEvent): void {
     this.backoffMs = INITIAL_RETRY_MS;
-    this.forget(id);
-    this.settle(id, null);
+    if (event.kind === "impression") {
+      this.rememberDeliveredImpression(event);
+    }
+    this.forget(event.id);
+    this.settle(event.id, null);
+  }
+
+  private wasDelivered(event: QueuedTrackingEvent): boolean {
+    const time = this.deliveredImpressions.get(impressionKey(event));
+    return time !== undefined && Math.abs(eventTime(event) - time) <= IMPRESSION_COALESCE_MS;
+  }
+
+  private rememberDeliveredImpression(event: QueuedTrackingEvent): void {
+    const key = impressionKey(event);
+    if (this.wasDelivered(event)) {
+      return;
+    }
+    this.deliveredImpressions.delete(key);
+    this.deliveredImpressions.set(key, eventTime(event));
+    if (this.deliveredImpressions.size > MAX_DELIVERED_IMPRESSIONS) {
+      const oldest = this.deliveredImpressions.keys().next().value;
+      if (oldest !== undefined) {
+        this.deliveredImpressions.delete(oldest);
+      }
+    }
   }
 
   private failed(id: string, error: unknown): void {
@@ -434,17 +464,14 @@ function eventTime(event: QueuedTrackingEvent): number {
   return Number.isNaN(time) ? event.queuedAt : time;
 }
 
-function isSameImpression(queued: QueuedTrackingEvent, incoming: QueuedTrackingEvent): boolean {
-  if (queued.kind !== "impression") {
-    return false;
-  }
+function impressionKey(event: QueuedTrackingEvent): string {
+  const impression = event.payload as IExperimentImpressionModel;
+  return JSON.stringify([impression.user, impression.kind ?? null, impression.experiment, impression.variant]);
+}
 
-  const left = queued.payload as IExperimentImpressionModel;
-  const right = incoming.payload as IExperimentImpressionModel;
-  return left.user === right.user
-    && left.kind === right.kind
-    && left.experiment === right.experiment
-    && left.variant === right.variant
+function isSameImpression(queued: QueuedTrackingEvent, incoming: QueuedTrackingEvent): boolean {
+  return queued.kind === "impression"
+    && impressionKey(queued) === impressionKey(incoming)
     && Math.abs(eventTime(incoming) - eventTime(queued)) <= IMPRESSION_COALESCE_MS;
 }
 

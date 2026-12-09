@@ -844,3 +844,35 @@ test('a toggle exposure is not merged into an impression of an experiment with t
   ]);
   assert.deepEqual(sent.map(x => x.kind ?? 'experiment').sort(), ['experiment', 'featureToggle']);
 });
+
+test('an impression delivered a moment ago is not sent again', { concurrency: false }, async () => {
+  const env = installBrowser(true);
+  const key = 'delivered-impression';
+  const sdk = await loadSdk();
+  const sent = [];
+  globalThis.fetch = (url, init) => {
+    if (String(url).includes('/track/impression')) {
+      sent.push(JSON.parse(init.body));
+    }
+    return Promise.resolve(emptyOk());
+  };
+  const { tracker } = boot(sdk, env, key);
+  const start = Date.parse('2026-01-02T03:00:00.000Z');
+  const at = (minutes, extra = {}) => ({ ...impression(), kind: 'featureToggle', eventDate: new Date(start + minutes * 60_000), ...extra });
+
+  await tracker.trackImpression(at(0));
+  await tracker.trackImpression(at(1));
+  await tracker.trackImpression(at(29));
+  assert.equal(sent.length, 1, 'repeats within the window are not sent');
+
+  await tracker.trackImpression(at(2, { variant: 'B' }));
+  await tracker.trackImpression(at(3, { user: 'user-2' }));
+  await tracker.trackImpression(at(4, { kind: undefined }));
+  await tracker.trackImpression(at(5, { deduplicationKey: 'page-1' }));
+  await tracker.trackImpression(at(6, { deduplicationKey: 'page-1' }));
+  assert.equal(sent.length, 6, 'another variant, user or kind, and impressions with a deduplication key are sent');
+
+  await tracker.trackImpression(at(31));
+  assert.equal(sent.length, 7, 'a repeat after the window is sent');
+  assert.equal(sent[6].eventDate, new Date(start + 31 * 60_000).toISOString());
+});
