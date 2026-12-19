@@ -1,4 +1,5 @@
 import { SessionStorageRolloutStatusAccessor } from "./SessionStorageRolloutStatusAccessor";
+import { UserAttributes } from "./UserAttributes";
 
 const storageKey = "Hyppot_Ex";
 const userA = "user-a";
@@ -10,6 +11,7 @@ const featureToggles = [{ rollout: "flag-1", variant: "on", isActiveFeature: tru
 const memory = new Map<string, string>();
 let fetchCount = 0;
 let lastUrl = "";
+let lastInit: RequestInit | undefined;
 let fetchPayload = payloadFor(experiments, featureToggles);
 let failFetch = false;
 
@@ -21,8 +23,14 @@ function payloadFor(exps: unknown, flags: unknown): string {
   return `${b64(exps)}.${b64(flags)}`;
 }
 
-function storedFor(userId: string, exps: unknown = experiments, flags: unknown = featureToggles): string {
-  return `${btoa(userId)}.${payloadFor(exps, flags)}`;
+const noAttributesHash = attributesHash(undefined);
+
+function attributesHash(attributes: UserAttributes | undefined): string {
+  return SessionStorageRolloutStatusAccessor.hashAttributes(attributes);
+}
+
+function storedFor(userId: string, exps: unknown = experiments, flags: unknown = featureToggles, hash = noAttributesHash): string {
+  return `${btoa(userId)}.${hash}.${payloadFor(exps, flags)}`;
 }
 
 function resetAccessorState(): void {
@@ -30,6 +38,7 @@ function resetAccessorState(): void {
   memory.clear();
   fetchCount = 0;
   lastUrl = "";
+  lastInit = undefined;
   failFetch = false;
   fetchPayload = payloadFor(experiments, featureToggles);
 
@@ -42,9 +51,10 @@ function resetAccessorState(): void {
     }
   };
 
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     fetchCount++;
     lastUrl = String(input);
+    lastInit = init;
     if (failFetch) {
       throw new Error("offline");
     }
@@ -121,7 +131,7 @@ async function tc4MemoryRoundTrip(): Promise<void> {
 
   const stored = memory.get(storageKey) ?? "";
   const parts = stored.split(".");
-  assert(parts.length === 3, `TC4 stored parts ${parts.length}`);
+  assert(parts.length === 4, `TC4 stored parts ${parts.length}`);
   assert(atob(parts[0]) === userA, "TC4 stored user");
 
   const readsBefore = fetchCount;
@@ -162,6 +172,72 @@ async function userIdIsEncodedInTheQuery(): Promise<void> {
   assert(!lastUrl.includes("userId=a b"), "raw user id leaked into the query");
 }
 
+async function attributesArePostedInTheBody(): Promise<void> {
+  resetAccessorState();
+  const statusAccessor = accessor();
+
+  await statusAccessor.downloadForUser(userA, { country: "PL", age: 31, beta: true });
+
+  assert(lastInit?.method === "POST", `method ${lastInit?.method}`);
+  assert(!lastUrl.includes("userId="), `attributes request must not use the query, url ${lastUrl}`);
+  const body = JSON.parse(String(lastInit?.body));
+  assert(body.userId === userA, `body user ${body.userId}`);
+  assert(JSON.stringify(body.attributes) === JSON.stringify({ country: "PL", age: 31, beta: true }), `body attributes ${lastInit?.body}`);
+  assert(statusAccessor.get().user === userA, "attributes request committed user");
+}
+
+async function emptyAttributesUseTheGet(): Promise<void> {
+  resetAccessorState();
+  const statusAccessor = accessor();
+
+  await statusAccessor.downloadForUser(userA, {});
+
+  assert(lastInit?.method === undefined || lastInit.method === "GET", `method ${lastInit?.method}`);
+  assert(lastUrl.includes(`userId=${userA}`), `url ${lastUrl}`);
+}
+
+async function otherAttributesForceAFetch(): Promise<void> {
+  resetAccessorState();
+  memory.set(storageKey, storedFor(userA, experiments, featureToggles, attributesHash({ plan: "free" })));
+  await accessor().downloadForUser(userA, { plan: "pro" });
+  assert(fetchCount === 1, `stored result for other attributes was reused, fetches ${fetchCount}`);
+
+  resetAccessorState();
+  memory.set(storageKey, storedFor(userA));
+  await accessor().downloadForUser(userA, { plan: "pro" });
+  assert(fetchCount === 1, `stored result without attributes was reused, fetches ${fetchCount}`);
+
+  resetAccessorState();
+  const statusAccessor = accessor();
+  await statusAccessor.downloadForUser(userA, { plan: "free" });
+  await statusAccessor.downloadForUser(userA, { plan: "pro" });
+  assert((fetchCount as number) === 2, `result in memory for other attributes was reused, fetches ${fetchCount}`);
+}
+
+async function sameAttributesInAnotherOrderReuseTheCache(): Promise<void> {
+  resetAccessorState();
+  memory.set(storageKey, storedFor(userA, experiments, featureToggles, attributesHash({ country: "PL", plan: "pro" })));
+
+  await accessor().downloadForUser(userA, { plan: "pro", country: "PL" });
+
+  assert(fetchCount === 0, `expected cache hit, fetches ${fetchCount}`);
+  assert(attributesHash({ a: "1" }) !== attributesHash({ a: 1 }), "string and number must hash differently");
+  assert(attributesHash({}) === noAttributesHash, "empty attributes equal no attributes");
+}
+
+async function failedFetchForOtherAttributesDoesNotReuseTheOldResult(): Promise<void> {
+  resetAccessorState();
+  const statusAccessor = accessor();
+  await statusAccessor.downloadForUser(userA, { plan: "pro" });
+  assert(statusAccessor.get().experiments.length === 1, "result for plan pro committed");
+
+  failFetch = true;
+  await statusAccessor.downloadForUser(userA, { plan: "free" });
+  const status = statusAccessor.get();
+  assert(status.experiments.length === 0 && status.featureToggles.length === 0,
+    `failed fetch for other attributes reused the old result: ${JSON.stringify(status)}`);
+}
+
 async function main(): Promise<void> {
   await tc1SameUserAfterReload();
   await tc2OtherUserForcesGet();
@@ -169,6 +245,11 @@ async function main(): Promise<void> {
   await tc4MemoryRoundTrip();
   await staleResponseDoesNotOverwriteSessionHit();
   await userIdIsEncodedInTheQuery();
+  await attributesArePostedInTheBody();
+  await emptyAttributesUseTheGet();
+  await otherAttributesForceAFetch();
+  await sameAttributesInAnotherOrderReuseTheCache();
+  await failedFetchForOtherAttributesDoesNotReuseTheOldResult();
   console.log("session storage assignment cache: ok");
 }
 

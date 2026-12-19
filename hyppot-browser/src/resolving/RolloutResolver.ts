@@ -4,31 +4,43 @@ import { IRolloutResolver } from "./IRolloutResolver";
 import { IRolloutStatusAccessor } from "./IRolloutStatusAccessor";
 import { ResolvedVariant } from "./ResolvedVariant";
 import type { IVariantInstance } from "@hyppot/types";
+import type { UserAttributes } from "./UserAttributes";
 
 export class RolloutResolver implements IRolloutResolver {
   private currentUser: string | null = null;
+  private currentAttributes: UserAttributes | null;
   private _isReady = false;
   private _initializeGeneration = 0;
   private _experimentRefreshTimer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(private _statusAccessor: IRolloutStatusAccessor, private _tracker: IRolloutTracker, private _config: HyppotConfiguration) { }
+  constructor(private _statusAccessor: IRolloutStatusAccessor, private _tracker: IRolloutTracker, private _config: HyppotConfiguration) {
+    this.currentAttributes = _config.attributes;
+  }
 
   public get isReady(): boolean {
     return this._isReady;
   }
 
-  public async initialize(userId: string): Promise<void> {
+  public async initialize(userId: string, attributes: UserAttributes | null = this.currentAttributes): Promise<void> {
     const generation = ++this._initializeGeneration;
     this._isReady = false;
     this.currentUser = userId;
+    this.currentAttributes = attributes;
     this.stopExperimentRefresh();
-    await this._statusAccessor.downloadForUser(userId);
+    await this._statusAccessor.downloadForUser(userId, attributes);
     if (generation !== this._initializeGeneration) {
       return;
     }
 
     this._isReady = true;
     this.startExperimentRefresh();
+  }
+
+  public async setAttributes(attributes: UserAttributes | null): Promise<void> {
+    this.currentAttributes = attributes;
+    if (this.currentUser !== null) {
+      await this.initialize(this.currentUser, attributes);
+    }
   }
 
   public resolveExperiment(experimentId: string): ResolvedVariant | null {
@@ -95,7 +107,7 @@ export class RolloutResolver implements IRolloutResolver {
         return;
       }
 
-      void this._statusAccessor.refreshForUser(userId);
+      void this._statusAccessor.refreshForUser(userId, this.currentAttributes);
     }, intervalMs);
   }
 

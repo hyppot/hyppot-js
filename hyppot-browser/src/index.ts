@@ -8,6 +8,7 @@ import { SessionStorageRolloutStatusAccessor } from "./resolving/SessionStorageR
 import { RolloutTracker } from "./tracking/ExperimentTracker";
 import { IRolloutTracker } from "./tracking/IExperimentTracker";
 import { TrackingApiClient } from "./tracking/TrackingApiClient";
+import type { UserAttributes } from "./resolving/UserAttributes";
 
 export function configureHyppot(configure: (config: HyppotConfiguration) => void): { resolver: IRolloutResolver, tracker: IRolloutTracker } {
   const config = new HyppotConfiguration();
@@ -37,5 +38,6 @@ export type {
   IVariantInstance,
   IResolvedVariant,
   IRolloutResolver,
-  IRolloutTracker
+  IRolloutTracker,
+  UserAttributes
 };

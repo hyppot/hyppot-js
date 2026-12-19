@@ -1,3 +1,5 @@
+import type { UserAttributes } from "./resolving/UserAttributes";
+
 export const defaultEventQueueStorageKey = "Hyppot_Events";
 
 export class HyppotConfiguration {
@@ -14,6 +16,8 @@ export class HyppotConfiguration {
   trackingRequestTimeoutMs: number = 10 * 1000;
   configureRequest: (request: any) => void = () => {};
   autoTrackImpressions: boolean = true;
+  /** Attributes of the user matched against targeting conditions. Change them later with `resolver.setAttributes()`. */
+  attributes: UserAttributes | null = null;
   /** How often to reload assignments, in milliseconds. Null disables automatic refresh. */
   experimentRefreshIntervalMs: number | null = 5 * 60 * 1000;
 }

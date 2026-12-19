@@ -20,12 +20,20 @@ export class ApiClientBase {
     return this.fetch('POST', path, body);
   }
 
-  protected async getPlain(path: string): Promise<string> {
-    const response = await fetch(this.formatUrl(path), {
-      headers: {
-        "Accept": "text/plain"
-      }
+  protected getPlain(path: string): Promise<string> {
+    return this.plain(path, { headers: { "Accept": "text/plain" } });
+  }
+
+  protected postPlain(path: string, body: object): Promise<string> {
+    return this.plain(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "text/plain" },
+      body: JSON.stringify(body)
     });
+  }
+
+  private async plain(path: string, init: RequestInit): Promise<string> {
+    const response = await fetch(this.formatUrl(path), init);
 
     if (!response.ok) {
       await this.handleErrorResponse(response);

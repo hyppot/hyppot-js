@@ -1,21 +1,35 @@
 import { ExperimentApiClient } from "./ExperimentApiClient";
 import { IRolloutStatusAccessor } from "./IRolloutStatusAccessor";
 import { ICachedRolloutStatus } from "./ICachedRolloutStatus";
+import type { UserAttributes } from "./UserAttributes";
 import type { IVariantInstance } from "@hyppot/types";
 
 export class SessionStorageRolloutStatusAccessor implements IRolloutStatusAccessor {
   private readonly apiClient: ExperimentApiClient;
-  private static cachedData: { userId: string, data: string } | null = null;
+  private static cachedData: { userId: string, attributesHash: string, data: string } | null = null;
   private static readonly segmentSeparator = ".";
   private commitGeneration = 0;
   private activeUserId: string | null = null;
+  private activeAttributesHash = SessionStorageRolloutStatusAccessor.hashAttributes(null);
 
   constructor(baseUrl: string, private experimentStatusKey: string) {
     this.apiClient = new ExperimentApiClient(baseUrl);
   }
 
-  downloadForUser(userId: string): Promise<void> {
-    this.activeUserId = userId;
+  /** FNV-1a of the attributes with sorted keys, so a change of attributes does not reuse the stored result. */
+  static hashAttributes(attributes: UserAttributes | null | undefined): string {
+    const entries = Object.keys(attributes ?? {}).sort().map(key => [key, attributes![key]]);
+    const text = JSON.stringify(entries);
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return hash.toString(16);
+  }
+
+  downloadForUser(userId: string, attributes?: UserAttributes | null): Promise<void> {
+    this.activate(userId, attributes);
     if (this.hasCachedDataForUser(userId)) {
         this.commitGeneration++;
         return Promise.resolve();
@@ -27,25 +41,30 @@ export class SessionStorageRolloutStatusAccessor implements IRolloutStatusAccess
       return Promise.resolve();
     }
 
-    return this.fetchAndCommit(userId);
+    return this.fetchAndCommit(userId, attributes);
   }
 
-  refreshForUser(userId: string): Promise<void> {
+  refreshForUser(userId: string, attributes?: UserAttributes | null): Promise<void> {
+    this.activate(userId, attributes);
+    return this.fetchAndCommit(userId, attributes);
+  }
+
+  private activate(userId: string, attributes: UserAttributes | null | undefined): void {
     this.activeUserId = userId;
-    return this.fetchAndCommit(userId);
+    this.activeAttributesHash = SessionStorageRolloutStatusAccessor.hashAttributes(attributes);
   }
 
-  private fetchAndCommit(userId: string): Promise<void> {
+  private fetchAndCommit(userId: string, attributes: UserAttributes | null | undefined): Promise<void> {
     const generation = ++this.commitGeneration;
-    return this.apiClient.getForUser(userId)
+    const attributesHash = this.activeAttributesHash;
+    return this.apiClient.getForUser(userId, attributes)
       .then(data => {
         if (generation !== this.commitGeneration) {
           return;
         }
 
-        const encodedData = this.encode(userId, data);
-        SessionStorageRolloutStatusAccessor.cachedData = { userId, data };
-        this.trySetInSessionStorage(encodedData);
+        SessionStorageRolloutStatusAccessor.cachedData = { userId, attributesHash, data };
+        this.trySetInSessionStorage(this.encode(userId, attributesHash, data));
       })
       .catch(error => {
         console.error('Error downloading experiments:', error);
@@ -55,8 +74,10 @@ export class SessionStorageRolloutStatusAccessor implements IRolloutStatusAccess
   get(): ICachedRolloutStatus {
     const fallback: ICachedRolloutStatus = { user: "", experiments: [], featureToggles: [] };
 
-    if (SessionStorageRolloutStatusAccessor.cachedData) {
-      const { userId, data } = SessionStorageRolloutStatusAccessor.cachedData;
+    // A result for other attributes is never reused, so a failed download after a change leaves no assignments.
+    const cached = SessionStorageRolloutStatusAccessor.cachedData;
+    if (cached && (this.activeUserId === null || this.hasCachedDataForUser(this.activeUserId))) {
+      const { userId, data } = cached;
       const parts = data.split(SessionStorageRolloutStatusAccessor.segmentSeparator);
       if (parts.length < 2) {
         return fallback;
@@ -81,20 +102,20 @@ export class SessionStorageRolloutStatusAccessor implements IRolloutStatusAccess
       }
 
       const parts = storedData.split(SessionStorageRolloutStatusAccessor.segmentSeparator);
-      if (parts.length !== 3) {
+      if (parts.length !== 4) {
         return null;
       }
 
       const storedUserId = atob(parts[0]);
 
-      if (userId && storedUserId !== userId) {
+      if (userId && (storedUserId !== userId || parts[1] !== this.activeAttributesHash)) {
         return null;
       }
 
       return {
         user: storedUserId,
-        experiments: this.decode<IVariantInstance[]>(parts[1]),
-        featureToggles: this.decode<IVariantInstance[]>(parts[2])
+        experiments: this.decode<IVariantInstance[]>(parts[2]),
+        featureToggles: this.decode<IVariantInstance[]>(parts[3])
       };
     } catch {
       // Treat as no data if someone tampered with the session storage
@@ -116,12 +137,13 @@ export class SessionStorageRolloutStatusAccessor implements IRolloutStatusAccess
     return JSON.parse(atob(encoded)) as T;
   }
 
-  private encode(userId: string, data: string): string {
-    return `${btoa(userId)}${SessionStorageRolloutStatusAccessor.segmentSeparator}${data}`;
+  private encode(userId: string, attributesHash: string, data: string): string {
+    const separator = SessionStorageRolloutStatusAccessor.segmentSeparator;
+    return `${btoa(userId)}${separator}${attributesHash}${separator}${data}`;
   }
 
   private hasCachedDataForUser(userId: string): boolean {
-    return !!SessionStorageRolloutStatusAccessor.cachedData &&
-      SessionStorageRolloutStatusAccessor.cachedData.userId === userId;
+    const cached = SessionStorageRolloutStatusAccessor.cachedData;
+    return !!cached && cached.userId === userId && cached.attributesHash === this.activeAttributesHash;
   }
 }

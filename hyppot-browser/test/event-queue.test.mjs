@@ -490,7 +490,10 @@ test('assignment cache survives reload', { concurrency: false }, async () => {
   assert.equal(resolver.resolveFeatureToggle('flag-1').isEnabled, true);
   assert.equal(assignmentGets, 1);
   const stored = env.session.getItem(statusKey);
-  assert.equal(stored, `${btoa('user-1')}.${assignment}`);
+  const [storedUser, attributesHash, ...storedAssignment] = stored.split('.');
+  assert.equal(storedUser, btoa('user-1'));
+  assert.match(attributesHash, /^[0-9a-f]+$/);
+  assert.equal(storedAssignment.join('.'), assignment);
 
   const second = await loadSdk();
   const reloaded = configure(second);

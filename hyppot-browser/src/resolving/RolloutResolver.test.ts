@@ -20,13 +20,14 @@ const status = {
   ]
 } as unknown as ICachedRolloutStatus;
 
+const downloads: unknown[][] = [];
 const accessor: IRolloutStatusAccessor = {
-  downloadForUser: async () => {},
+  downloadForUser: async (...args: unknown[]) => { downloads.push(args); },
   refreshForUser: async () => {},
   get: () => status
 };
 
-function resolverWith(sent: unknown[], autoTrackImpressions = true): RolloutResolver {
+function resolverWith(sent: unknown[], autoTrackImpressions = true, configure: (config: HyppotConfiguration) => void = () => {}): RolloutResolver {
   const tracker: IRolloutTracker = {
     trackImpression: async impression => { sent.push(impression); },
     trackConversion: async () => {}
@@ -34,6 +35,7 @@ function resolverWith(sent: unknown[], autoTrackImpressions = true): RolloutReso
   const config = new HyppotConfiguration();
   config.autoTrackImpressions = autoTrackImpressions;
   config.experimentRefreshIntervalMs = null;
+  configure(config);
   return new RolloutResolver(accessor, tracker, config);
 }
 
@@ -81,11 +83,36 @@ async function experimentImpressionHasNoKind(): Promise<void> {
   assert(sent.length === 1 && sent[0].kind === undefined, `experiment impression ${JSON.stringify(sent[0])}`);
 }
 
+async function attributesFromTheConfigurationAreSent(): Promise<void> {
+  downloads.length = 0;
+  const resolver = resolverWith([], true, config => { config.attributes = { country: "PL" }; });
+
+  await resolver.initialize(user);
+
+  assert(JSON.stringify(downloads) === JSON.stringify([[user, { country: "PL" }]]), `downloads ${JSON.stringify(downloads)}`);
+}
+
+async function setAttributesReloadsTheAssignments(): Promise<void> {
+  downloads.length = 0;
+  const resolver = resolverWith([]);
+  await resolver.setAttributes({ plan: "free" });
+  assert(downloads.length === 0, "setAttributes before initialize must not download");
+
+  await resolver.initialize(user);
+  await resolver.setAttributes({ plan: "pro" });
+
+  assert(JSON.stringify(downloads) === JSON.stringify([[user, { plan: "free" }], [user, { plan: "pro" }]]),
+    `downloads ${JSON.stringify(downloads)}`);
+  assert(resolver.isReady, "resolver ready after setAttributes");
+}
+
 async function main(): Promise<void> {
   await toggleWithStatisticsSendsAnExposure();
   await toggleWithoutStatisticsSendsNothing();
   await exposuresFollowAutoTrackImpressions();
   await experimentImpressionHasNoKind();
+  await attributesFromTheConfigurationAreSent();
+  await setAttributesReloadsTheAssignments();
   console.log("feature toggle exposures: ok");
 }
 
