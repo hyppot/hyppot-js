@@ -1,0 +1,205 @@
+{
+  "_comment": "Shared resolve vectors for the .NET and TypeScript resolvers (ADR 0021). Buckets were computed with Python hashlib (sha256 of '<salt>:<userId>', first 4 bytes big-endian mod 100); the expected variants are worked out by hand from those buckets.",
+  "buckets": [
+    { "salt": "new-checkout", "userId": "user-1", "bucket": 83 },
+    { "salt": "dark-mode", "userId": "alice@example.com", "bucket": 29 },
+    { "salt": "checkout-button", "userId": "user-1", "bucket": 59 },
+    { "salt": "checkout-button", "userId": "3f2b8c1e-6d4a-4b7e-9a51-0c8d2e7f6a13", "bucket": 65 },
+    { "salt": "pricing-page", "userId": "user-4", "bucket": 4 },
+    { "salt": "pricing-page:phase-2", "userId": "user-4", "bucket": 99 },
+    { "salt": "new-header", "userId": "user-4", "bucket": 0 },
+    { "salt": "dark-mode", "userId": "user-5", "bucket": 49 },
+    { "salt": "ąę-flag", "userId": "żółw", "bucket": 24 },
+    { "salt": "emoji-🚀", "userId": "user-😀", "bucket": 20 },
+    { "salt": "Case-Test", "userId": "User-1", "bucket": 85 },
+    { "salt": "case-test", "userId": "user-1", "bucket": 21 },
+    { "salt": "a:b", "userId": "c", "bucket": 56 },
+    { "salt": "a", "userId": "b:c", "bucket": 56 }
+  ],
+  "experiments": [
+    {
+      "name": "two even variants",
+      "id": "checkout-button",
+      "variants": [
+        { "id": "A", "percentage": 50 },
+        { "id": "B", "percentage": 50 }
+      ],
+      "cases": [
+        { "userId": "user-1", "expected": "B" },
+        { "userId": "user-2", "expected": "B" },
+        { "userId": "user-3", "expected": "A" },
+        { "userId": "user-4", "expected": "A" },
+        { "userId": "user-5", "expected": "B" },
+        { "userId": "user-6", "expected": "A" },
+        { "userId": "bob", "expected": "A" },
+        { "userId": "3f2b8c1e-6d4a-4b7e-9a51-0c8d2e7f6a13", "expected": "B" }
+      ]
+    },
+    {
+      "name": "an inactive experiment resolves to nothing",
+      "id": "checkout-button",
+      "active": false,
+      "variants": [
+        { "id": "A", "percentage": 50 },
+        { "id": "B", "percentage": 50 }
+      ],
+      "cases": [
+        { "userId": "user-3", "expected": null },
+        { "userId": "user-1", "expected": null }
+      ]
+    },
+    {
+      "name": "three uneven variants, first phase hashes the experiment id",
+      "id": "pricing-page",
+      "variants": [
+        { "id": "A", "percentage": 20 },
+        { "id": "B", "percentage": 30 },
+        { "id": "C", "percentage": 50 }
+      ],
+      "cases": [
+        { "userId": "user-1", "expected": "C" },
+        { "userId": "user-2", "expected": "B" },
+        { "userId": "user-3", "expected": "A" },
+        { "userId": "user-4", "expected": "A" },
+        { "userId": "user-7", "expected": "A" }
+      ]
+    },
+    {
+      "name": "a re-randomized phase hashes its salt instead of the experiment id",
+      "id": "pricing-page",
+      "assignmentSalt": "pricing-page:phase-2",
+      "variants": [
+        { "id": "A", "percentage": 20 },
+        { "id": "B", "percentage": 30 },
+        { "id": "C", "percentage": 50 }
+      ],
+      "cases": [
+        { "userId": "user-1", "expected": "B" },
+        { "userId": "user-2", "expected": "C" },
+        { "userId": "user-3", "expected": "B" },
+        { "userId": "user-4", "expected": "C" },
+        { "userId": "user-7", "expected": "C" },
+        { "userId": "alice", "expected": "B" }
+      ]
+    },
+    {
+      "name": "users outside every variant get nothing",
+      "id": "small-test",
+      "variants": [
+        { "id": "A", "percentage": 10 },
+        { "id": "B", "percentage": 10 }
+      ],
+      "cases": [
+        { "userId": "user-4", "expected": "A" },
+        { "userId": "bob", "expected": "B" },
+        { "userId": "user-3", "expected": null },
+        { "userId": "user-1", "expected": null },
+        { "userId": "alice", "expected": null }
+      ]
+    },
+    {
+      "name": "include lists win over targeting and the bucket, the first listing variant wins",
+      "id": "vip-offer",
+      "targeting": [
+        { "attribute": "plan", "operator": "In", "values": ["pro"] }
+      ],
+      "variants": [
+        { "id": "A", "percentage": 0, "include": ["user-2", "user-8"] },
+        { "id": "B", "percentage": 100, "include": ["bob", "user-8"] }
+      ],
+      "cases": [
+        { "userId": "user-2", "expected": "A" },
+        { "userId": "bob", "attributes": { "plan": "free" }, "expected": "B" },
+        { "userId": "user-8", "expected": "A" },
+        { "userId": "user-3", "attributes": { "plan": "pro" }, "expected": "B" },
+        { "userId": "user-5", "attributes": { "plan": "PRO" }, "expected": "B" },
+        { "userId": "user-4", "expected": null },
+        { "userId": "user-6", "attributes": { "plan": "free" }, "expected": null }
+      ]
+    },
+    {
+      "name": "an exclude list skips the variant without moving the bucket",
+      "id": "exclude-test",
+      "variants": [
+        { "id": "A", "percentage": 50, "exclude": ["user-2", "user-4"] },
+        { "id": "B", "percentage": 50, "exclude": ["user-5"] }
+      ],
+      "cases": [
+        { "userId": "user-1", "expected": "A" },
+        { "userId": "user-2", "expected": "B" },
+        { "userId": "user-4", "expected": null },
+        { "userId": "user-5", "expected": null },
+        { "userId": "user-6", "expected": "A" },
+        { "userId": "user-8", "expected": "B" }
+      ]
+    },
+    {
+      "name": "targeting conditions gate the bucket",
+      "id": "country-test",
+      "targeting": [
+        { "attribute": "country", "operator": "In", "values": ["PL", "DE"] }
+      ],
+      "variants": [
+        { "id": "A", "percentage": 50 },
+        { "id": "B", "percentage": 50 }
+      ],
+      "cases": [
+        { "userId": "user-1", "attributes": { "country": "PL" }, "expected": "A" },
+        { "userId": "user-2", "attributes": { "country": "de" }, "expected": "B" },
+        { "userId": "user-3", "attributes": { "country": "FR" }, "expected": null },
+        { "userId": "user-7", "expected": null },
+        { "userId": "user-7", "attributes": {}, "expected": null }
+      ]
+    }
+  ],
+  "featureToggles": [
+    {
+      "name": "half of the users",
+      "id": "dark-mode",
+      "audience": { "percentage": 50 },
+      "cases": [
+        { "userId": "user-1", "expected": "On" },
+        { "userId": "user-2", "expected": "On" },
+        { "userId": "user-5", "expected": "On" },
+        { "userId": "user-4", "expected": "Off" },
+        { "userId": "user-7", "expected": "Off" }
+      ]
+    },
+    {
+      "name": "conditions with include and exclude lists",
+      "id": "beta-search",
+      "audience": {
+        "percentage": 100,
+        "include": ["user-3"],
+        "exclude": ["user-4"],
+        "conditions": [
+          { "attribute": "country", "operator": "In", "values": ["PL"] }
+        ]
+      },
+      "cases": [
+        { "userId": "user-1", "attributes": { "country": "PL" }, "expected": "On" },
+        { "userId": "user-2", "attributes": { "country": "DE" }, "expected": "Off" },
+        { "userId": "user-3", "expected": "On" },
+        { "userId": "user-4", "attributes": { "country": "PL" }, "expected": "Off" },
+        { "userId": "user-5", "expected": "Off" }
+      ]
+    },
+    {
+      "name": "zero percent is on only for the include list",
+      "id": "new-header",
+      "audience": { "percentage": 0, "include": ["alice"] },
+      "cases": [
+        { "userId": "alice", "expected": "On" },
+        { "userId": "user-4", "expected": "Off" }
+      ]
+    },
+    {
+      "name": "a toggle without an audience is off",
+      "id": "no-audience",
+      "audience": null,
+      "cases": [
+        { "userId": "user-1", "expected": "Off" }
+      ]
+    }
+  ]
+}

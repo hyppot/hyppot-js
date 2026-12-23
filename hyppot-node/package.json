@@ -1,0 +1,38 @@
+{
+  "name": "hyppot-node",
+  "version": "0.4.2",
+  "description": "Hyppot SDK for Node.js: resolves experiments and feature toggles locally",
+  "author": "Hyppot (https://hyppot.com)",
+  "license": "Apache-2.0",
+  "repository": "https://github.com/hyppot/hyppot-js",
+  "homepage": "https://hyppot.com/docs",
+  "type": "module",
+  "source": "src/index.ts",
+  "exports": {
+    "types": "./dist/index.d.ts",
+    "require": "./dist/index.cjs",
+    "default": "./dist/index.esm.js"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.esm.js",
+  "types": "./dist/index.d.ts",
+  "sideEffects": false,
+  "scripts": {
+    "build": "microbundle --target node -f esm,cjs && node ../scripts/inline-types.mjs",
+    "test": "tsc -p tsconfig.test.json && node --test ../.test-build/hyppot-node/test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@hyppot/types": "file:../hyppot-types",
+    "@types/express": "^4.17.25",
+    "@types/node": "^18.19.0",
+    "express": "^4.22.3",
+    "microbundle": "^0.15.1",
+    "typescript": "^5.8.3"
+  },
+  "files": [
+    "dist"
+  ]
+}

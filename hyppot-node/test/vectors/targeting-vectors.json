@@ -1,0 +1,1568 @@
+{
+  "_comment": "Shared targeting vectors for the .NET and TypeScript evaluators (ADR 0016). Expected values are written by hand from the rules, not produced by the code.",
+  "vectors": [
+    {
+      "name": "no conditions match everybody",
+      "conditions": [],
+      "attributes": {},
+      "expected": true
+    },
+    {
+      "name": "no conditions match without attributes",
+      "conditions": [],
+      "attributes": null,
+      "expected": true
+    },
+    {
+      "name": "In matches one of the values",
+      "conditions": [
+        {
+          "attribute": "country",
+          "operator": "In",
+          "values": [
+            "PL",
+            "DE"
+          ]
+        }
+      ],
+      "attributes": {
+        "country": "DE"
+      },
+      "expected": true
+    },
+    {
+      "name": "In ignores case",
+      "conditions": [
+        {
+          "attribute": "country",
+          "operator": "In",
+          "values": [
+            "pl"
+          ]
+        }
+      ],
+      "attributes": {
+        "country": "PL"
+      },
+      "expected": true
+    },
+    {
+      "name": "In fails for another value",
+      "conditions": [
+        {
+          "attribute": "country",
+          "operator": "In",
+          "values": [
+            "PL"
+          ]
+        }
+      ],
+      "attributes": {
+        "country": "FR"
+      },
+      "expected": false
+    },
+    {
+      "name": "In fails without the attribute",
+      "conditions": [
+        {
+          "attribute": "country",
+          "operator": "In",
+          "values": [
+            "PL"
+          ]
+        }
+      ],
+      "attributes": {},
+      "expected": false
+    },
+    {
+      "name": "In fails for null attribute",
+      "conditions": [
+        {
+          "attribute": "country",
+          "operator": "In",
+          "values": [
+            "PL"
+          ]
+        }
+      ],
+      "attributes": {
+        "country": null
+      },
+      "expected": false
+    },
+    {
+      "name": "In fails without attributes at all",
+      "conditions": [
+        {
+          "attribute": "country",
+          "operator": "In",
+          "values": [
+            "PL"
+          ]
+        }
+      ],
+      "attributes": null,
+      "expected": false
+    },
+    {
+      "name": "In compares whole text",
+      "conditions": [
+        {
+          "attribute": "country",
+          "operator": "In",
+          "values": [
+            "PL"
+          ]
+        }
+      ],
+      "attributes": {
+        "country": "PLN"
+      },
+      "expected": false
+    },
+    {
+      "name": "In matches a number by its text",
+      "conditions": [
+        {
+          "attribute": "tier",
+          "operator": "In",
+          "values": [
+            "2"
+          ]
+        }
+      ],
+      "attributes": {
+        "tier": 2
+      },
+      "expected": true
+    },
+    {
+      "name": "In matches a decimal number",
+      "conditions": [
+        {
+          "attribute": "score",
+          "operator": "In",
+          "values": [
+            "1.5"
+          ]
+        }
+      ],
+      "attributes": {
+        "score": 1.5
+      },
+      "expected": true
+    },
+    {
+      "name": "In matches an integral double",
+      "conditions": [
+        {
+          "attribute": "score",
+          "operator": "In",
+          "values": [
+            "3"
+          ]
+        }
+      ],
+      "attributes": {
+        "score": 3.0
+      },
+      "expected": true
+    },
+    {
+      "name": "In matches boolean true",
+      "conditions": [
+        {
+          "attribute": "beta",
+          "operator": "In",
+          "values": [
+            "true"
+          ]
+        }
+      ],
+      "attributes": {
+        "beta": true
+      },
+      "expected": true
+    },
+    {
+      "name": "In matches boolean ignoring case of value",
+      "conditions": [
+        {
+          "attribute": "beta",
+          "operator": "In",
+          "values": [
+            "True"
+          ]
+        }
+      ],
+      "attributes": {
+        "beta": true
+      },
+      "expected": true
+    },
+    {
+      "name": "In fails boolean false against true",
+      "conditions": [
+        {
+          "attribute": "beta",
+          "operator": "In",
+          "values": [
+            "true"
+          ]
+        }
+      ],
+      "attributes": {
+        "beta": false
+      },
+      "expected": false
+    },
+    {
+      "name": "attribute keys are case sensitive",
+      "conditions": [
+        {
+          "attribute": "country",
+          "operator": "In",
+          "values": [
+            "PL"
+          ]
+        }
+      ],
+      "attributes": {
+        "Country": "PL"
+      },
+      "expected": false
+    },
+    {
+      "name": "NotIn matches another value",
+      "conditions": [
+        {
+          "attribute": "country",
+          "operator": "NotIn",
+          "values": [
+            "PL"
+          ]
+        }
+      ],
+      "attributes": {
+        "country": "FR"
+      },
+      "expected": true
+    },
+    {
+      "name": "NotIn fails for listed value ignoring case",
+      "conditions": [
+        {
+          "attribute": "country",
+          "operator": "NotIn",
+          "values": [
+            "PL"
+          ]
+        }
+      ],
+      "attributes": {
+        "country": "pl"
+      },
+      "expected": false
+    },
+    {
+      "name": "NotIn fails without the attribute",
+      "conditions": [
+        {
+          "attribute": "country",
+          "operator": "NotIn",
+          "values": [
+            "PL"
+          ]
+        }
+      ],
+      "attributes": {},
+      "expected": false
+    },
+    {
+      "name": "NotIn fails for null attribute",
+      "conditions": [
+        {
+          "attribute": "country",
+          "operator": "NotIn",
+          "values": [
+            "PL"
+          ]
+        }
+      ],
+      "attributes": {
+        "country": null
+      },
+      "expected": false
+    },
+    {
+      "name": "Contains matches a part",
+      "conditions": [
+        {
+          "attribute": "email",
+          "operator": "Contains",
+          "values": [
+            "@example."
+          ]
+        }
+      ],
+      "attributes": {
+        "email": "ann@Example.com"
+      },
+      "expected": true
+    },
+    {
+      "name": "Contains fails",
+      "conditions": [
+        {
+          "attribute": "email",
+          "operator": "Contains",
+          "values": [
+            "@corp."
+          ]
+        }
+      ],
+      "attributes": {
+        "email": "ann@example.com"
+      },
+      "expected": false
+    },
+    {
+      "name": "Contains matches any value",
+      "conditions": [
+        {
+          "attribute": "email",
+          "operator": "Contains",
+          "values": [
+            "@corp.",
+            "@example."
+          ]
+        }
+      ],
+      "attributes": {
+        "email": "ann@example.com"
+      },
+      "expected": true
+    },
+    {
+      "name": "StartsWith matches ignoring case",
+      "conditions": [
+        {
+          "attribute": "path",
+          "operator": "StartsWith",
+          "values": [
+            "/Shop"
+          ]
+        }
+      ],
+      "attributes": {
+        "path": "/shop/cart"
+      },
+      "expected": true
+    },
+    {
+      "name": "StartsWith fails",
+      "conditions": [
+        {
+          "attribute": "path",
+          "operator": "StartsWith",
+          "values": [
+            "/cart"
+          ]
+        }
+      ],
+      "attributes": {
+        "path": "/shop/cart"
+      },
+      "expected": false
+    },
+    {
+      "name": "EndsWith matches",
+      "conditions": [
+        {
+          "attribute": "email",
+          "operator": "EndsWith",
+          "values": [
+            "@example.com"
+          ]
+        }
+      ],
+      "attributes": {
+        "email": "ann@EXAMPLE.COM"
+      },
+      "expected": true
+    },
+    {
+      "name": "EndsWith fails",
+      "conditions": [
+        {
+          "attribute": "email",
+          "operator": "EndsWith",
+          "values": [
+            "@example.org"
+          ]
+        }
+      ],
+      "attributes": {
+        "email": "ann@example.com"
+      },
+      "expected": false
+    },
+    {
+      "name": "Contains fails without the attribute",
+      "conditions": [
+        {
+          "attribute": "email",
+          "operator": "Contains",
+          "values": [
+            "@"
+          ]
+        }
+      ],
+      "attributes": {},
+      "expected": false
+    },
+    {
+      "name": "Gt matches greater number",
+      "conditions": [
+        {
+          "attribute": "age",
+          "operator": "Gt",
+          "values": [
+            "18"
+          ]
+        }
+      ],
+      "attributes": {
+        "age": 19
+      },
+      "expected": true
+    },
+    {
+      "name": "Gt fails for equal",
+      "conditions": [
+        {
+          "attribute": "age",
+          "operator": "Gt",
+          "values": [
+            "18"
+          ]
+        }
+      ],
+      "attributes": {
+        "age": 18
+      },
+      "expected": false
+    },
+    {
+      "name": "Gte matches equal",
+      "conditions": [
+        {
+          "attribute": "age",
+          "operator": "Gte",
+          "values": [
+            "18"
+          ]
+        }
+      ],
+      "attributes": {
+        "age": 18
+      },
+      "expected": true
+    },
+    {
+      "name": "Lt matches smaller decimal",
+      "conditions": [
+        {
+          "attribute": "cart",
+          "operator": "Lt",
+          "values": [
+            "100.5"
+          ]
+        }
+      ],
+      "attributes": {
+        "cart": 99.99
+      },
+      "expected": true
+    },
+    {
+      "name": "Lt fails for greater",
+      "conditions": [
+        {
+          "attribute": "cart",
+          "operator": "Lt",
+          "values": [
+            "100"
+          ]
+        }
+      ],
+      "attributes": {
+        "cart": 100.01
+      },
+      "expected": false
+    },
+    {
+      "name": "Lte matches equal decimal",
+      "conditions": [
+        {
+          "attribute": "cart",
+          "operator": "Lte",
+          "values": [
+            "2.50"
+          ]
+        }
+      ],
+      "attributes": {
+        "cart": 2.5
+      },
+      "expected": true
+    },
+    {
+      "name": "Gt compares numbers, not text",
+      "conditions": [
+        {
+          "attribute": "age",
+          "operator": "Gt",
+          "values": [
+            "9"
+          ]
+        }
+      ],
+      "attributes": {
+        "age": 10
+      },
+      "expected": true
+    },
+    {
+      "name": "Gt parses a numeric string attribute",
+      "conditions": [
+        {
+          "attribute": "age",
+          "operator": "Gt",
+          "values": [
+            "9"
+          ]
+        }
+      ],
+      "attributes": {
+        "age": "10"
+      },
+      "expected": true
+    },
+    {
+      "name": "Gt parses negative numbers",
+      "conditions": [
+        {
+          "attribute": "balance",
+          "operator": "Gt",
+          "values": [
+            "-5"
+          ]
+        }
+      ],
+      "attributes": {
+        "balance": -1
+      },
+      "expected": true
+    },
+    {
+      "name": "Gt fails for text attribute",
+      "conditions": [
+        {
+          "attribute": "age",
+          "operator": "Gt",
+          "values": [
+            "18"
+          ]
+        }
+      ],
+      "attributes": {
+        "age": "adult"
+      },
+      "expected": false
+    },
+    {
+      "name": "Gt fails for comma decimal attribute",
+      "conditions": [
+        {
+          "attribute": "cart",
+          "operator": "Gt",
+          "values": [
+            "1"
+          ]
+        }
+      ],
+      "attributes": {
+        "cart": "1,5"
+      },
+      "expected": false
+    },
+    {
+      "name": "Gt fails for boolean attribute",
+      "conditions": [
+        {
+          "attribute": "age",
+          "operator": "Gt",
+          "values": [
+            "0"
+          ]
+        }
+      ],
+      "attributes": {
+        "age": true
+      },
+      "expected": false
+    },
+    {
+      "name": "Gt skips a value that is not a number",
+      "conditions": [
+        {
+          "attribute": "age",
+          "operator": "Gt",
+          "values": [
+            "abc",
+            "18"
+          ]
+        }
+      ],
+      "attributes": {
+        "age": 20
+      },
+      "expected": true
+    },
+    {
+      "name": "Gt fails when no value is a number",
+      "conditions": [
+        {
+          "attribute": "age",
+          "operator": "Gt",
+          "values": [
+            "abc"
+          ]
+        }
+      ],
+      "attributes": {
+        "age": 20
+      },
+      "expected": false
+    },
+    {
+      "name": "Gt fails without the attribute",
+      "conditions": [
+        {
+          "attribute": "age",
+          "operator": "Gt",
+          "values": [
+            "18"
+          ]
+        }
+      ],
+      "attributes": {},
+      "expected": false
+    },
+    {
+      "name": "Gt matches any value",
+      "conditions": [
+        {
+          "attribute": "age",
+          "operator": "Gt",
+          "values": [
+            "30",
+            "18"
+          ]
+        }
+      ],
+      "attributes": {
+        "age": 20
+      },
+      "expected": true
+    },
+    {
+      "name": "SemverGt matches greater minor",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverGt",
+          "values": [
+            "2.3.0"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "2.4.0"
+      },
+      "expected": true
+    },
+    {
+      "name": "SemverGt compares parts as numbers",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverGt",
+          "values": [
+            "2.9.0"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "2.10.0"
+      },
+      "expected": true
+    },
+    {
+      "name": "SemverGt fails for equal",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverGt",
+          "values": [
+            "2.3.0"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "2.3.0"
+      },
+      "expected": false
+    },
+    {
+      "name": "SemverGte matches equal with missing patch",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverGte",
+          "values": [
+            "2.3"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "2.3.0"
+      },
+      "expected": true
+    },
+    {
+      "name": "SemverGte matches missing minor and patch",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverGte",
+          "values": [
+            "2"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "2.0.0"
+      },
+      "expected": true
+    },
+    {
+      "name": "SemverGte allows a leading v",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverGte",
+          "values": [
+            "v2.3.0"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "V2.3.1"
+      },
+      "expected": true
+    },
+    {
+      "name": "SemverLt treats pre-release as lower",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverLt",
+          "values": [
+            "2.3.0"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "2.3.0-beta.1"
+      },
+      "expected": true
+    },
+    {
+      "name": "SemverGt release is greater than pre-release",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverGt",
+          "values": [
+            "2.3.0-rc.1"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "2.3.0"
+      },
+      "expected": true
+    },
+    {
+      "name": "SemverLt compares numeric pre-release identifiers as numbers",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverLt",
+          "values": [
+            "1.0.0-beta.11"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "1.0.0-beta.2"
+      },
+      "expected": true
+    },
+    {
+      "name": "SemverLt numeric identifier is lower than alphanumeric",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverLt",
+          "values": [
+            "1.0.0-alpha.beta"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "1.0.0-alpha.1"
+      },
+      "expected": true
+    },
+    {
+      "name": "SemverLt shorter pre-release is lower",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverLt",
+          "values": [
+            "1.0.0-alpha.1"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "1.0.0-alpha"
+      },
+      "expected": true
+    },
+    {
+      "name": "SemverLt alpha is lower than beta",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverLt",
+          "values": [
+            "1.0.0-beta"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "1.0.0-alpha"
+      },
+      "expected": true
+    },
+    {
+      "name": "SemverGte ignores build metadata",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverGte",
+          "values": [
+            "1.0.0"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "1.0.0+build.5"
+      },
+      "expected": true
+    },
+    {
+      "name": "SemverLte ignores build metadata when equal",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverLte",
+          "values": [
+            "1.0.0+a"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "1.0.0+b"
+      },
+      "expected": true
+    },
+    {
+      "name": "SemverGt fails for text attribute",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverGt",
+          "values": [
+            "1.0.0"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "latest"
+      },
+      "expected": false
+    },
+    {
+      "name": "SemverGt fails for four parts",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverGt",
+          "values": [
+            "1.0.0"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "2.0.0.1"
+      },
+      "expected": false
+    },
+    {
+      "name": "SemverGt fails for empty part",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverGt",
+          "values": [
+            "1.0.0"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "2..0"
+      },
+      "expected": false
+    },
+    {
+      "name": "SemverGt fails for negative part",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverGt",
+          "values": [
+            "1.0.0"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "-2.0.0"
+      },
+      "expected": false
+    },
+    {
+      "name": "SemverGt skips a value that is not a version",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverGt",
+          "values": [
+            "x",
+            "1.0.0"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": "1.2.0"
+      },
+      "expected": true
+    },
+    {
+      "name": "SemverGte fails without the attribute",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverGte",
+          "values": [
+            "1.0.0"
+          ]
+        }
+      ],
+      "attributes": {},
+      "expected": false
+    },
+    {
+      "name": "SemverGte parses a numeric attribute",
+      "conditions": [
+        {
+          "attribute": "appVersion",
+          "operator": "SemverGte",
+          "values": [
+            "2.0.0"
+          ]
+        }
+      ],
+      "attributes": {
+        "appVersion": 3
+      },
+      "expected": true
+    },
+    {
+      "name": "Exists matches any value",
+      "conditions": [
+        {
+          "attribute": "plan",
+          "operator": "Exists",
+          "values": []
+        }
+      ],
+      "attributes": {
+        "plan": "free"
+      },
+      "expected": true
+    },
+    {
+      "name": "Exists matches empty text",
+      "conditions": [
+        {
+          "attribute": "plan",
+          "operator": "Exists",
+          "values": []
+        }
+      ],
+      "attributes": {
+        "plan": ""
+      },
+      "expected": true
+    },
+    {
+      "name": "Exists matches false",
+      "conditions": [
+        {
+          "attribute": "beta",
+          "operator": "Exists",
+          "values": []
+        }
+      ],
+      "attributes": {
+        "beta": false
+      },
+      "expected": true
+    },
+    {
+      "name": "Exists fails without the attribute",
+      "conditions": [
+        {
+          "attribute": "plan",
+          "operator": "Exists",
+          "values": []
+        }
+      ],
+      "attributes": {},
+      "expected": false
+    },
+    {
+      "name": "Exists fails for null",
+      "conditions": [
+        {
+          "attribute": "plan",
+          "operator": "Exists",
+          "values": []
+        }
+      ],
+      "attributes": {
+        "plan": null
+      },
+      "expected": false
+    },
+    {
+      "name": "NotExists matches without the attribute",
+      "conditions": [
+        {
+          "attribute": "plan",
+          "operator": "NotExists",
+          "values": []
+        }
+      ],
+      "attributes": {},
+      "expected": true
+    },
+    {
+      "name": "NotExists matches without attributes at all",
+      "conditions": [
+        {
+          "attribute": "plan",
+          "operator": "NotExists",
+          "values": []
+        }
+      ],
+      "attributes": null,
+      "expected": true
+    },
+    {
+      "name": "NotExists matches null",
+      "conditions": [
+        {
+          "attribute": "plan",
+          "operator": "NotExists",
+          "values": []
+        }
+      ],
+      "attributes": {
+        "plan": null
+      },
+      "expected": true
+    },
+    {
+      "name": "NotExists fails with a value",
+      "conditions": [
+        {
+          "attribute": "plan",
+          "operator": "NotExists",
+          "values": []
+        }
+      ],
+      "attributes": {
+        "plan": "free"
+      },
+      "expected": false
+    },
+    {
+      "name": "all conditions must match",
+      "conditions": [
+        {
+          "attribute": "country",
+          "operator": "In",
+          "values": [
+            "PL"
+          ]
+        },
+        {
+          "attribute": "plan",
+          "operator": "In",
+          "values": [
+            "pro"
+          ]
+        }
+      ],
+      "attributes": {
+        "country": "PL",
+        "plan": "pro"
+      },
+      "expected": true
+    },
+    {
+      "name": "one failing condition fails all",
+      "conditions": [
+        {
+          "attribute": "country",
+          "operator": "In",
+          "values": [
+            "PL"
+          ]
+        },
+        {
+          "attribute": "plan",
+          "operator": "In",
+          "values": [
+            "pro"
+          ]
+        }
+      ],
+      "attributes": {
+        "country": "PL",
+        "plan": "free"
+      },
+      "expected": false
+    },
+    {
+      "name": "combines text, number and version",
+      "conditions": [
+        {
+          "attribute": "country",
+          "operator": "NotIn",
+          "values": [
+            "US"
+          ]
+        },
+        {
+          "attribute": "age",
+          "operator": "Gte",
+          "values": [
+            "18"
+          ]
+        },
+        {
+          "attribute": "appVersion",
+          "operator": "SemverGte",
+          "values": [
+            "2.3"
+          ]
+        }
+      ],
+      "attributes": {
+        "country": "PL",
+        "age": 30,
+        "appVersion": "2.3.4"
+      },
+      "expected": true
+    },
+    {
+      "name": "empty value list never matches In",
+      "conditions": [
+        {
+          "attribute": "country",
+          "operator": "In",
+          "values": []
+        }
+      ],
+      "attributes": {
+        "country": "PL"
+      },
+      "expected": false
+    },
+    {
+      "name": "large numbers are written in full like JavaScript",
+      "conditions": [
+        {
+          "attribute": "n",
+          "operator": "In",
+          "values": [
+            "1000000000000000"
+          ]
+        }
+      ],
+      "attributes": {
+        "n": 1000000000000000.0
+      },
+      "expected": true
+    },
+    {
+      "name": "numbers from 1e21 use JavaScript exponent notation",
+      "conditions": [
+        {
+          "attribute": "n",
+          "operator": "In",
+          "values": [
+            "1e+21"
+          ]
+        }
+      ],
+      "attributes": {
+        "n": 1e+21
+      },
+      "expected": true
+    },
+    {
+      "name": "small numbers use JavaScript exponent notation below 1e-6",
+      "conditions": [
+        {
+          "attribute": "n",
+          "operator": "In",
+          "values": [
+            "1e-7"
+          ]
+        }
+      ],
+      "attributes": {
+        "n": 1e-07
+      },
+      "expected": true
+    },
+    {
+      "name": "numbers down to 1e-6 are written as decimals",
+      "conditions": [
+        {
+          "attribute": "n",
+          "operator": "In",
+          "values": [
+            "0.000001"
+          ]
+        }
+      ],
+      "attributes": {
+        "n": 1e-06
+      },
+      "expected": true
+    },
+    {
+      "name": "decimal fractions keep their shortest form",
+      "conditions": [
+        {
+          "attribute": "n",
+          "operator": "In",
+          "values": [
+            "0.1"
+          ]
+        }
+      ],
+      "attributes": {
+        "n": 0.1
+      },
+      "expected": true
+    },
+    {
+      "name": "In ignores case of Polish letters",
+      "conditions": [
+        {
+          "attribute": "city",
+          "operator": "In",
+          "values": [
+            "łódź"
+          ]
+        }
+      ],
+      "attributes": {
+        "city": "ŁÓDŹ"
+      },
+      "expected": true
+    },
+    {
+      "name": "In ignores case of accented Latin letters",
+      "conditions": [
+        {
+          "attribute": "city",
+          "operator": "In",
+          "values": [
+            "ÉCOLE"
+          ]
+        }
+      ],
+      "attributes": {
+        "city": "école"
+      },
+      "expected": true
+    },
+    {
+      "name": "In ignores case of Greek letters",
+      "conditions": [
+        {
+          "attribute": "city",
+          "operator": "In",
+          "values": [
+            "ΑΘΉΝΑ"
+          ]
+        }
+      ],
+      "attributes": {
+        "city": "αθήνα"
+      },
+      "expected": true
+    },
+    {
+      "name": "In ignores case of Cyrillic letters",
+      "conditions": [
+        {
+          "attribute": "city",
+          "operator": "In",
+          "values": [
+            "москва"
+          ]
+        }
+      ],
+      "attributes": {
+        "city": "МОСКВА"
+      },
+      "expected": true
+    },
+    {
+      "name": "case folding maps one letter to one letter, so ß does not equal SS",
+      "conditions": [
+        {
+          "attribute": "city",
+          "operator": "In",
+          "values": [
+            "STRASSE"
+          ]
+        }
+      ],
+      "attributes": {
+        "city": "straße"
+      },
+      "expected": false
+    },
+    {
+      "name": "accents are not ignored",
+      "conditions": [
+        {
+          "attribute": "city",
+          "operator": "In",
+          "values": [
+            "ecole"
+          ]
+        }
+      ],
+      "attributes": {
+        "city": "école"
+      },
+      "expected": false
+    },
+    {
+      "name": "Contains ignores case of non-ASCII letters",
+      "conditions": [
+        {
+          "attribute": "city",
+          "operator": "Contains",
+          "values": [
+            "ÓDŹ"
+          ]
+        }
+      ],
+      "attributes": {
+        "city": "Łódź"
+      },
+      "expected": true
+    },
+    {
+      "name": "EndsWith ignores case of non-ASCII letters",
+      "conditions": [
+        {
+          "attribute": "city",
+          "operator": "EndsWith",
+          "values": [
+            "KÓW"
+          ]
+        }
+      ],
+      "attributes": {
+        "city": "Kraków"
+      },
+      "expected": true
+    },
+    {
+      "name": "dotless ı does not fold to ASCII I (.NET OrdinalIgnoreCase)",
+      "conditions": [
+        {
+          "attribute": "city",
+          "operator": "In",
+          "values": [
+            "I"
+          ]
+        }
+      ],
+      "attributes": {
+        "city": "ı"
+      },
+      "expected": false
+    },
+    {
+      "name": "dotted İ does not fold to ASCII i",
+      "conditions": [
+        {
+          "attribute": "city",
+          "operator": "In",
+          "values": [
+            "i"
+          ]
+        }
+      ],
+      "attributes": {
+        "city": "İ"
+      },
+      "expected": false
+    },
+    {
+      "name": "long ſ does not fold to ASCII S",
+      "conditions": [
+        {
+          "attribute": "city",
+          "operator": "In",
+          "values": [
+            "S"
+          ]
+        }
+      ],
+      "attributes": {
+        "city": "ſ"
+      },
+      "expected": false
+    },
+    {
+      "name": "Kelvin sign does not equal K",
+      "conditions": [
+        {
+          "attribute": "city",
+          "operator": "In",
+          "values": [
+            "K"
+          ]
+        }
+      ],
+      "attributes": {
+        "city": "K"
+      },
+      "expected": false
+    },
+    {
+      "name": "micro sign µ equals Greek capital Μ",
+      "conditions": [
+        {
+          "attribute": "city",
+          "operator": "In",
+          "values": [
+            "Μ"
+          ]
+        }
+      ],
+      "attributes": {
+        "city": "µ"
+      },
+      "expected": true
+    },
+    {
+      "name": "titlecase ǅ equals uppercase Ǆ",
+      "conditions": [
+        {
+          "attribute": "city",
+          "operator": "In",
+          "values": [
+            "Ǆ"
+          ]
+        }
+      ],
+      "attributes": {
+        "city": "ǅ"
+      },
+      "expected": true
+    },
+    {
+      "name": "letters outside the BMP ignore case",
+      "conditions": [
+        {
+          "attribute": "city",
+          "operator": "In",
+          "values": [
+            "𐐀"
+          ]
+        }
+      ],
+      "attributes": {
+        "city": "𐐨"
+      },
+      "expected": true
+    },
+    {
+      "name": "Contains ignores case across letters outside the BMP",
+      "conditions": [
+        {
+          "attribute": "city",
+          "operator": "Contains",
+          "values": [
+            "𐐨C"
+          ]
+        }
+      ],
+      "attributes": {
+        "city": "ab𐐀cd"
+      },
+      "expected": true
+    }
+  ]
+}

@@ -1,11 +1,11 @@
-// The browser SDK's declarations import the shared DTO types from the private workspace package
+// The SDKs' declarations import the shared DTO types from the private workspace package
 // "@hyppot/types", which is never published. Copy those declarations into dist/types and point the
-// imports at them, so the published package is self-contained for TypeScript users.
+// imports at them, so each published package is self-contained for TypeScript users.
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// npm runs the build script in the directory of the package being built.
+const root = process.cwd();
 const dist = join(root, 'dist');
 const typesSource = join(root, '..', 'hyppot-types', 'dist');
 const typesTarget = join(dist, 'types');
