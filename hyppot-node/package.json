@@ -1,10 +1,31 @@
 {
   "name": "hyppot-node",
   "version": "0.4.2",
-  "description": "Hyppot SDK for Node.js: resolves experiments and feature toggles locally",
+  "description": "Hyppot SDK for Node.js: resolves A/B tests and feature toggles locally, in your process",
+  "keywords": [
+    "ab-testing",
+    "a-b-testing",
+    "split-testing",
+    "experimentation",
+    "feature-flags",
+    "feature-toggles",
+    "self-hosted",
+    "nodejs",
+    "server-side",
+    "local-evaluation",
+    "typescript",
+    "hyppot"
+  ],
   "author": "Hyppot (https://hyppot.com)",
   "license": "Apache-2.0",
-  "repository": "https://github.com/hyppot/hyppot-js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hyppot/hyppot-js.git",
+    "directory": "hyppot-node"
+  },
+  "bugs": {
+    "url": "https://github.com/hyppot/hyppot-js/issues"
+  },
   "homepage": "https://hyppot.com/docs",
   "type": "module",
   "source": "src/index.ts",

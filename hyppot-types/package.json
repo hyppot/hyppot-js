@@ -5,7 +5,11 @@
   "description": "Shared Hyppot DTO types for SDKs",
   "author": "Hyppot (https://hyppot.com)",
   "license": "Apache-2.0",
-  "repository": "https://github.com/hyppot/Hyppo",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hyppot/hyppot-js.git",
+    "directory": "hyppot-types"
+  },
   "homepage": "https://hyppot.com/docs",
   "type": "module",
   "sideEffects": false,

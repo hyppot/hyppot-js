@@ -13,9 +13,13 @@
     "clean": "npm run clean -ws --if-present",
     "dev": "npm run dev -w hyppot-browser",
     "lint": "npm run lint -ws --if-present",
-    "test": "npm run build -w hyppot-types && npm run test -w hyppot-browser && npm run test -w hyppot-node"
+    "test": "npm run build && tsc -p types-test && npm run test -w hyppot-browser && npm run test -w hyppot-node"
   },
   "engines": {
     "node": ">=18"
+  },
+  "devDependencies": {
+    "@types/node": "^18.19.0",
+    "typescript": "^5.8.3"
   }
 }

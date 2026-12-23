@@ -1,10 +1,29 @@
 {
   "name": "hyppot-browser",
   "version": "0.4.2",
-  "description": "Hyppot SDK in Javascript/Typescript",
+  "description": "JavaScript and TypeScript SDK that shows each visitor their variant of a Hyppot A/B test or feature toggle and tracks conversions",
+  "keywords": [
+    "ab-testing",
+    "a-b-testing",
+    "split-testing",
+    "experimentation",
+    "feature-flags",
+    "feature-toggles",
+    "self-hosted",
+    "browser",
+    "typescript",
+    "hyppot"
+  ],
   "author": "Hyppot (https://hyppot.com)",
   "license": "Apache-2.0",
-  "repository": "https://github.com/hyppot/hyppot-js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hyppot/hyppot-js.git",
+    "directory": "hyppot-browser"
+  },
+  "bugs": {
+    "url": "https://github.com/hyppot/hyppot-js/issues"
+  },
   "homepage": "https://hyppot.com/docs",
   "type": "module",
   "source": "src/index.ts",
