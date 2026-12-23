@@ -44,54 +44,47 @@ export class RolloutResolver implements IRolloutResolver {
   }
 
   public resolveExperiment(experimentId: string): ResolvedVariant | null {
-    const instance = this.getAllExperiments().find((e: IVariantInstance) => e.rollout === experimentId);
+    const { user, experiments } = this.currentStatus();
+    const instance = experiments.find((e: IVariantInstance) => e.rollout === experimentId);
     if (!instance) return null;
-    this.autoTrack({ experiment: experimentId, variant: instance.variant });
+    this.autoTrack(user, { experiment: experimentId, variant: instance.variant });
     return new ResolvedVariant(instance);
   }
 
   public resolveFeatureToggle(featureToggleId: string): ResolvedVariant | null {
-    const instance = this.getAllFeatureToggles().find((e: IVariantInstance) => e.rollout === featureToggleId);
+    const { user, featureToggles } = this.currentStatus();
+    const instance = featureToggles.find((e: IVariantInstance) => e.rollout === featureToggleId);
     if (!instance) return null;
     // Only toggles that track conversions ask for exposures; reading the others never sends anything.
     if (instance.trackExposures) {
-      this.autoTrack({ kind: 'featureToggle', experiment: featureToggleId, variant: instance.variant });
+      this.autoTrack(user, { kind: 'featureToggle', experiment: featureToggleId, variant: instance.variant });
     }
     return new ResolvedVariant(instance);
   }
 
-  private autoTrack(impression: { kind?: string; experiment: string; variant: string }): void {
-    if (!this._config.autoTrackImpressions) return;
-    this._tracker.trackImpression({ ...impression, eventDate: new Date(), user: this.currentUser ?? '' }).catch(() => {
+  // The impression goes to the user the variant was assigned to. While another user's assignments are
+  // still downloading, the variant is not theirs, so nothing is sent (Hyppot would refuse it).
+  private autoTrack(user: string, impression: { kind?: string; experiment: string; variant: string }): void {
+    if (!this._config.autoTrackImpressions || (this.currentUser !== null && user !== this.currentUser)) return;
+    this._tracker.trackImpression({ ...impression, eventDate: new Date(), user }).catch(() => {
       // The impression stays queued and is retried. Nothing awaits this promise.
     });
   }
 
   // todo: remove method. or document at least that this will not track impressions
   public resolveAll(): ResolvedVariant[] {
-    return this.getAllExperiments().map(v => new ResolvedVariant(v));
+    return this.currentStatus().experiments.map(v => new ResolvedVariant(v));
   }
 
-  private getAllExperiments(): IVariantInstance[] {
-    const { user, experiments } = this._statusAccessor.get();
+  private currentStatus() {
+    const status = this._statusAccessor.get();
 
-    if (this.currentUser !== null && user !== this.currentUser) {
+    if (this.currentUser !== null && status.user !== this.currentUser) {
       console.log(`WARNING: cached context is for different user as accessing`);
       this.initialize(this.currentUser);
     }
 
-    return experiments;
-  }
-
-  private getAllFeatureToggles(): IVariantInstance[] {
-    const { user, featureToggles } = this._statusAccessor.get();
-
-    if (this.currentUser !== null && user !== this.currentUser) {
-      console.log(`WARNING: cached context is for different user as accessing`);
-      this.initialize(this.currentUser);
-    }
-
-    return featureToggles;
+    return status;
   }
 
   private startExperimentRefresh(): void {

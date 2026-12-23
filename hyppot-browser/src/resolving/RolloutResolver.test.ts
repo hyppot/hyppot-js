@@ -106,6 +106,33 @@ async function setAttributesReloadsTheAssignments(): Promise<void> {
   assert(resolver.isReady, "resolver ready after setAttributes");
 }
 
+async function aSwitchedUserSendsNoImpressionForTheVariantOfThePreviousOne(): Promise<void> {
+  const sent: unknown[] = [];
+  const tracker: IRolloutTracker = {
+    trackImpression: async impression => { sent.push(impression); },
+    trackConversion: async () => {}
+  };
+  const config = new HyppotConfiguration();
+  config.experimentRefreshIntervalMs = null;
+  const pending: IRolloutStatusAccessor = { downloadForUser: () => new Promise(() => {}), refreshForUser: async () => {}, get: () => status };
+  const resolver = new RolloutResolver(pending, tracker, config);
+  void resolver.initialize("user-2");
+
+  resolver.resolveExperiment("exp-1");
+  resolver.resolveFeatureToggle("with-statistics");
+
+  assert(sent.length === 0, `expected no impression for the variants of ${user}, got ${JSON.stringify(sent)}`);
+}
+
+async function beforeInitializeTheImpressionGoesToTheUserOfTheStoredAssignments(): Promise<void> {
+  const sent: any[] = [];
+  const resolver = resolverWith(sent);
+
+  resolver.resolveExperiment("exp-1");
+
+  assert(sent.length === 1 && sent[0].user === user, `impression ${JSON.stringify(sent)}`);
+}
+
 async function main(): Promise<void> {
   await toggleWithStatisticsSendsAnExposure();
   await toggleWithoutStatisticsSendsNothing();
@@ -113,6 +140,8 @@ async function main(): Promise<void> {
   await experimentImpressionHasNoKind();
   await attributesFromTheConfigurationAreSent();
   await setAttributesReloadsTheAssignments();
+  await aSwitchedUserSendsNoImpressionForTheVariantOfThePreviousOne();
+  await beforeInitializeTheImpressionGoesToTheUserOfTheStoredAssignments();
   console.log("feature toggle exposures: ok");
 }
 
