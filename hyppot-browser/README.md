@@ -19,6 +19,7 @@ import { configureHyppot } from 'hyppot-browser';
 
 const { resolver, tracker } = configureHyppot((config) => {
   config.baseUrl = 'https://hyppot.example.com'; // where your Hyppot server runs
+  config.environment = 'staging'; // optional; without it Hyppot uses the default environment
 });
 
 const userId = 'user-123';

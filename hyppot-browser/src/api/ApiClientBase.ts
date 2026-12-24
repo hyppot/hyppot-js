@@ -1,7 +1,7 @@
 import { ApiError, parseRetryAfter } from "./ApiError";
 
 export class ApiClientBase {
-  constructor(private readonly basePath: string) { }
+  constructor(private readonly basePath: string, private readonly environment: string | null = null) { }
 
   protected async get<T>(path: string): Promise<T> {
     const response = await fetch(this.formatUrl(path), {
@@ -96,7 +96,10 @@ export class ApiClientBase {
   }
 
   private formatUrl(path: string): string {
-    return `${this.basePath}/${path.replace(/^\//, '')}`;
+    const url = `${this.basePath}/${path.replace(/^\//, '')}`;
+    return this.environment
+      ? `${url}${url.includes("?") ? "&" : "?"}environment=${encodeURIComponent(this.environment)}`
+      : url;
   }
 
   private async handleErrorResponse(response: Response): Promise<never> {

@@ -16,6 +16,11 @@ export interface HyppotOptions {
   baseUrl: string | URL;
   /** An API key from Settings → API keys. */
   apiKey: string;
+  /**
+   * The environment whose definitions the client reads and where its events are counted, as
+   * HyppotSdkConfig.Environment; by default the environment of the API key. A key of another environment is refused.
+   */
+  environment?: string;
   /** The path Hyppot is mapped under; "hyppot" by default, as HyppotSdkConfig.PathPrefix. */
   pathPrefix?: string;
   /** How long the definitions are used before a refresh in the background, in milliseconds; 5 minutes by default. */
@@ -68,6 +73,7 @@ export function createHyppot(options: HyppotOptions): Hyppot {
   const http = createHttp({
     baseUrl: options.baseUrl,
     apiKey: options.apiKey,
+    environment: options.environment,
     pathPrefix: options.pathPrefix ?? 'hyppot',
     sdkVersion: version,
     timeout: options.timeout ?? 100_000,

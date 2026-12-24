@@ -5,8 +5,10 @@ export const defaultEventQueueStorageKey = "Hyppot_Events";
 export class HyppotConfiguration {
   prefix: string = '/hyppot';
   baseUrl: string = 'http://localhost:8080';
+  /** Key of the Hyppot environment, sent with every request. Null uses the default environment. */
+  environment: string | null = null;
   experimentStatusKey = "Hyppot_Ex";
-  /** localStorage key for impressions and conversions that Hyppot has not accepted yet. */
+  /** localStorage key for impressions and conversions that Hyppot has not accepted yet (`<key>:<environment>` with an environment). */
   eventQueueStorageKey = defaultEventQueueStorageKey;
   /** Most events kept in that queue. Past it, impressions are dropped before conversions. */
   eventQueueMaxEvents: number = 500;

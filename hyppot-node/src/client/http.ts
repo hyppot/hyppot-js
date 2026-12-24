@@ -3,6 +3,7 @@ import { HyppotAuthorizationError, HyppotError, HyppotRetryLaterError, HyppotVal
 export interface HttpOptions {
   baseUrl: string | URL;
   apiKey: string;
+  environment?: string;
   pathPrefix: string;
   sdkVersion: string;
   timeout: number;
@@ -14,16 +15,15 @@ export interface Http {
   post(path: string, body: unknown): Promise<void>;
 }
 
-const authFailed = () => new HyppotAuthorizationError('Hyppot SDK authentication failed, invalid API key provided');
-
-export function createHttp({ baseUrl, apiKey, pathPrefix, sdkVersion, timeout, fetch }: HttpOptions): Http {
+export function createHttp({ baseUrl, apiKey, environment, pathPrefix, sdkVersion, timeout, fetch }: HttpOptions): Http {
   const prefix = pathPrefix.replace(/^\/+|\/+$/g, '');
   const root = new URL(prefix ? `/${prefix}/` : '/', baseUrl);
-  const headers = {
+  const headers: Record<string, string> = {
     Accept: 'application/json',
     'X-API-KEY': apiKey,
     // Tells the server this client evaluates targeting conditions, so it serves them instead of closing targeted rollouts (ADR 0016).
     'X-Hyppot-Sdk-Version': sdkVersion,
+    ...(environment ? { 'X-Hyppot-Environment': environment } : {}),
   };
 
   async function send(method: string, path: string, body?: unknown): Promise<Response> {
@@ -53,7 +53,11 @@ async function ensureSuccess(response: Response): Promise<void> {
   // Without a valid key the admin cookie scheme redirects to the login page, which fetch follows to HTML.
   const redirectedToLogin = response.redirected && /\/Identity\/Account\/Login|ReturnUrl=/i.test(response.url);
   const html = (response.headers.get('content-type') ?? '').startsWith('text/html');
-  if (response.status === 401 || response.status === 403 || redirectedToLogin || html) throw authFailed();
+  if (redirectedToLogin || html) throw authFailed();
+  if (response.status === 401 || response.status === 403) {
+    // A 403 also says the key belongs to another environment than the one asked for (ADR 0027).
+    throw authFailed(serverError(await response.text()));
+  }
 
   if (response.status === 400) {
     const body = await response.text();
@@ -77,10 +81,26 @@ function retryAfter(value: string | null): number | undefined {
   return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
 }
 
-function validationErrors(body: string): Record<string, string[]> {
+const authFailed = (reason?: string) =>
+  new HyppotAuthorizationError(`Hyppot SDK authentication failed${reason ? `: ${reason}` : ', invalid API key provided'}`);
+
+function parse(body: string): { errors?: Record<string, string[]>; error?: string } {
   try {
-    return (JSON.parse(body) as { errors?: Record<string, string[]> }).errors ?? {};
+    return JSON.parse(body) ?? {};
   } catch {
     return {};
   }
+}
+
+/** The message of `{ "error": "..." }`, the body of a refusal that is not a field validation. */
+const serverError = (body: string): string | undefined => {
+  const { error } = parse(body);
+  return typeof error === 'string' ? error : undefined;
+};
+
+function validationErrors(body: string): Record<string, string[]> {
+  const { errors } = parse(body);
+  if (errors) return errors;
+  const error = serverError(body);
+  return error ? { '': [error] } : {};
 }

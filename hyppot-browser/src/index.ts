@@ -17,12 +17,13 @@ export function configureHyppot(configure: (config: HyppotConfiguration) => void
   const prefix = config.prefix.startsWith("/") ? config.prefix : `/${config.prefix}`;
   const baseUrl = new URL(`${base}${prefix}`).toString();
   const tracker = new RolloutTracker(
-    new TrackingApiClient(baseUrl, config.trackingRequestTimeoutMs),
-    config.eventQueueStorageKey,
+    new TrackingApiClient(baseUrl, config.environment, config.trackingRequestTimeoutMs),
+    // Each environment has its own queue, so events wait for a page of their environment to send them.
+    config.environment ? `${config.eventQueueStorageKey}:${config.environment}` : config.eventQueueStorageKey,
     { maxEvents: config.eventQueueMaxEvents, maxAgeMs: config.eventQueueMaxAgeMs }
   );
   return {
-    resolver: new RolloutResolver(new SessionStorageRolloutStatusAccessor(baseUrl, config.experimentStatusKey), tracker, config),
+    resolver: new RolloutResolver(new SessionStorageRolloutStatusAccessor(baseUrl, config.experimentStatusKey, config.environment), tracker, config),
     tracker: tracker
   };
 }

@@ -10,16 +10,20 @@ export class SessionStorageRolloutStatusAccessor implements IRolloutStatusAccess
   private static readonly segmentSeparator = ".";
   private commitGeneration = 0;
   private activeUserId: string | null = null;
-  private activeAttributesHash = SessionStorageRolloutStatusAccessor.hashAttributes(null);
+  private activeAttributesHash: string;
 
-  constructor(baseUrl: string, private experimentStatusKey: string) {
-    this.apiClient = new ExperimentApiClient(baseUrl);
+  constructor(baseUrl: string, private experimentStatusKey: string, private readonly environment: string | null = null) {
+    this.apiClient = new ExperimentApiClient(baseUrl, environment);
+    this.activeAttributesHash = SessionStorageRolloutStatusAccessor.hashAttributes(null, environment);
   }
 
-  /** FNV-1a of the attributes with sorted keys, so a change of attributes does not reuse the stored result. */
-  static hashAttributes(attributes: UserAttributes | null | undefined): string {
+  /**
+   * FNV-1a of the attributes with sorted keys and of the environment, so a change of either does not reuse the
+   * stored result.
+   */
+  static hashAttributes(attributes: UserAttributes | null | undefined, environment: string | null = null): string {
     const entries = Object.keys(attributes ?? {}).sort().map(key => [key, attributes![key]]);
-    const text = JSON.stringify(entries);
+    const text = JSON.stringify(environment ? [environment, entries] : entries);
     let hash = 0x811c9dc5;
     for (let i = 0; i < text.length; i++) {
       hash ^= text.charCodeAt(i);
@@ -51,7 +55,7 @@ export class SessionStorageRolloutStatusAccessor implements IRolloutStatusAccess
 
   private activate(userId: string, attributes: UserAttributes | null | undefined): void {
     this.activeUserId = userId;
-    this.activeAttributesHash = SessionStorageRolloutStatusAccessor.hashAttributes(attributes);
+    this.activeAttributesHash = SessionStorageRolloutStatusAccessor.hashAttributes(attributes, this.environment);
   }
 
   private fetchAndCommit(userId: string, attributes: UserAttributes | null | undefined): Promise<void> {

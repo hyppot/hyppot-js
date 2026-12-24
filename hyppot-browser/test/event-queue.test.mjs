@@ -1061,3 +1061,76 @@ for (const [name, ahead] of [['far past any timer', 9e15], ['past the longest wa
     assert.equal(longTimers, 0);
   });
 }
+
+test('environment goes as a query parameter on every request', { concurrency: false }, async () => {
+  const env = installBrowser(true);
+  const sdk = await loadSdk();
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    return String(url).includes('/track/')
+      ? emptyOk()
+      : { ok: true, status: 200, headers: { get: () => null }, text: async () => `${btoa('[]')}.${btoa('[]')}` };
+  };
+
+  const { resolver, tracker } = boot(sdk, env, 'env-query', (config) => { config.environment = 'staging'; });
+  await resolver.initialize('user a');
+  await resolver.setAttributes({ plan: 'pro' });
+  await tracker.trackConversion(conversion());
+
+  assert.deepEqual(urls, [
+    'http://127.0.0.1:8080/hyppot/?userId=user%20a&environment=staging',
+    'http://127.0.0.1:8080/hyppot/?environment=staging',
+    'http://127.0.0.1:8080/hyppot/track/conversion?environment=staging'
+  ]);
+});
+
+test('no environment adds no query parameter', { concurrency: false }, async () => {
+  const env = installBrowser(true);
+  const sdk = await loadSdk();
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    return emptyOk();
+  };
+
+  const { tracker } = boot(sdk, env, 'env-none');
+  await tracker.trackConversion(conversion());
+
+  assert.deepEqual(urls, ['http://127.0.0.1:8080/hyppot/track/conversion']);
+});
+
+test('assignments stored for another environment are not reused', { concurrency: false }, async () => {
+  const env = installBrowser(true);
+  const sdk = await loadSdk();
+  let fetches = 0;
+  globalThis.fetch = async () => {
+    fetches += 1;
+    return { ok: true, status: 200, headers: { get: () => null }, text: async () => `${btoa('[]')}.${btoa('[]')}` };
+  };
+
+  await boot(sdk, env, 'env-cache-1', (config) => { config.environment = 'staging'; }).resolver.initialize('user-1');
+  const fresh = await loadSdk();
+  await boot(fresh, env, 'env-cache-2').resolver.initialize('user-1');
+  await boot(await loadSdk(), env, 'env-cache-3', (config) => { config.environment = 'staging'; }).resolver.initialize('user-1');
+
+  assert.equal(fetches, 3);
+});
+
+test('events queued in one environment are sent only to it', { concurrency: false }, async () => {
+  const env = installBrowser(true);
+  env.local.setItem('env-queue', JSON.stringify([queuedConversion('default-1')]));
+  const sent = [];
+  globalThis.fetch = (url, init) => {
+    sent.push(`${JSON.parse(init.body).deduplicationKey} ${url}`);
+    return Promise.resolve(emptyOk());
+  };
+
+  boot(await loadSdk(), env, 'env-queue', (config) => { config.environment = 'staging'; });
+  await delay(30);
+  assert.deepEqual(sent, []);
+
+  boot(await loadSdk(), env, 'env-queue');
+  await delay(30);
+  assert.deepEqual(sent, ['default-1 http://127.0.0.1:8080/hyppot/track/conversion']);
+});

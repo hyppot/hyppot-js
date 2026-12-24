@@ -54,6 +54,31 @@ test('definitions are downloaded once with the API key and the SDK version, unde
   }
 });
 
+test('the environment from the options goes with every request in X-Hyppot-Environment', async () => {
+  const { calls, fetch } = fakeFetch((url) => url.includes('/statistics/') ? Response.json({})
+    : url.includes('/track/') ? new Response(null, { status: 202 }) : definitions()(url));
+  const hyppot = createHyppot({ ...options, environment: 'staging', fetch });
+  await hyppot.resolveExperiment('checkout', 'u1');
+  await hyppot.trackConversion({ user: 'u1', conversionType: 'purchase' });
+  await hyppot.getSampleRatio('checkout');
+  assert.ok(calls.length >= 4);
+  for (const { init } of calls) assert.equal((init.headers as Record<string, string>)['X-Hyppot-Environment'], 'staging');
+});
+
+test('an unknown environment is a validation error with the message of the server', async () => {
+  const body = { error: 'Unknown environment stagin' };
+  const hyppot = createHyppot({ ...options, environment: 'stagin', fetch: fakeFetch(() => Response.json(body, { status: 400 })).fetch });
+  await assert.rejects(hyppot.resolveExperiment('checkout', 'u1'), (e) =>
+    e instanceof HyppotValidationError && e.message.includes('Unknown environment stagin'));
+});
+
+test('a key of another environment is an authorization error with the message of the server', async () => {
+  const body = { error: 'This API key belongs to environment production, not staging' };
+  const hyppot = createHyppot({ ...options, environment: 'staging', fetch: fakeFetch(() => Response.json(body, { status: 403 })).fetch });
+  await assert.rejects(hyppot.resolveExperiment('checkout', 'u1'), (e) =>
+    e instanceof HyppotAuthorizationError && e.message.includes('belongs to environment production, not staging'));
+});
+
 test('the default path prefix is hyppot', async () => {
   const { calls, fetch } = fakeFetch();
   await createHyppot({ ...options, fetch }).resolveExperiment('checkout', 'u1');
