@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
-import { test } from 'node:test';
-import { createHyppot, HyppotValidationError, SampleRatioStatus } from '../src';
+import { mock, test } from 'node:test';
+import { createHyppot, HyppotRetryLaterError, HyppotValidationError, SampleRatioStatus } from '../src';
 
 interface Call { url: string; method?: string; body?: unknown }
 
@@ -108,4 +108,96 @@ test('statistics are read from the endpoints Hyppot.Sdk uses, with the phase whe
     ['GET', `${base}/sampleRatio?experiment=checkout&phase=2`],
     ['GET', `${base}/sampleRatio?experiment=checkout`],
   ]);
+});
+
+function refusingFetch(...statuses: { status: number; retryAfter?: string }[]) {
+  const waits: number[] = [];
+  let calls = 0;
+  const fetch = async () => {
+    const refusal = statuses[calls++];
+    return refusal
+      ? new Response('{"error":"Too many requests"}', { status: refusal.status, headers: refusal.retryAfter ? { 'Retry-After': refusal.retryAfter } : {} })
+      : new Response(null, { status: 202 });
+  };
+  const hyppot = createHyppot({ baseUrl: 'https://hyppot.example.com', apiKey: 'k', preload: false, fetch: fetch as typeof globalThis.fetch });
+  return { hyppot, waits, calls: () => calls };
+}
+
+// Runs the call with timers that fire at once, recording how long each wait was meant to take.
+async function withInstantTimers<T>(waits: number[], call: () => Promise<T>, random = 0): Promise<T> {
+  const original = globalThis.setTimeout;
+  mock.method(Math, 'random', () => random);
+  mock.method(globalThis, 'setTimeout', (callback: () => void, ms: number) => {
+    waits.push(ms);
+    return original(callback, 0);
+  });
+  try {
+    return await call();
+  } finally {
+    mock.restoreAll();
+  }
+}
+
+test('an impression refused with 429 is sent again after its Retry-After', async () => {
+  const { hyppot, waits, calls } = refusingFetch({ status: 429, retryAfter: '2' });
+  await withInstantTimers(waits, () => hyppot.trackImpression({ experiment: 'checkout', variant: 'b', user: 'u1', eventDate }));
+  assert.equal(calls(), 2);
+  assert.deepEqual(waits, [2000]);
+});
+
+test('a conversion refused with 503 waits the longer of Retry-After and the backoff, with up to half again at random', async () => {
+  const { hyppot, waits, calls } = refusingFetch({ status: 503 }, { status: 503, retryAfter: '0' });
+  await withInstantTimers(waits, () => hyppot.trackConversion({ conversionType: 'purchase', user: 'u1', deduplicationKey: 'order-7' }), 1);
+  assert.equal(calls(), 3);
+  // Backoff 0.5 s then 1 s, each times 1.5 with the largest random share.
+  assert.deepEqual(waits, [750, 1500]);
+});
+
+test('a Retry-After given as an HTTP date is waited until that date', async () => {
+  const at = new Date(Date.now() + 3_000);
+  at.setMilliseconds(0);
+  const { hyppot, waits } = refusingFetch({ status: 429, retryAfter: at.toUTCString() });
+  await withInstantTimers(waits, () => hyppot.trackImpression({ experiment: 'checkout', variant: 'b', user: 'u1' }));
+  assert.equal(waits.length, 1);
+  assert.ok(waits[0] > 1_000 && waits[0] <= 3_000, `waited ${waits[0]} ms`);
+});
+
+test('tracking still refused after the retries throws HyppotRetryLaterError with the status and Retry-After', async () => {
+  const { hyppot, waits, calls } = refusingFetch({ status: 429, retryAfter: '1' }, { status: 429, retryAfter: '1' }, { status: 429, retryAfter: '1' });
+  const error = await withInstantTimers(waits, () => hyppot.trackImpression({ experiment: 'checkout', variant: 'b', user: 'u1' }).then(
+    () => assert.fail('expected an error'), (e: unknown) => e));
+  assert.ok(error instanceof HyppotRetryLaterError);
+  assert.equal(error.status, 429);
+  assert.equal(error.retryAfter, 1000);
+  assert.equal(calls(), 3);
+});
+
+test('a Retry-After longer than the longest retry wait throws at once, so the caller is not held up', async () => {
+  const { hyppot, waits, calls } = refusingFetch({ status: 503, retryAfter: '30' });
+  const error = await withInstantTimers(waits, () => hyppot.trackConversion({ conversionType: 'purchase', user: 'u1' }).then(
+    () => assert.fail('expected an error'), (e: unknown) => e));
+  assert.ok(error instanceof HyppotRetryLaterError);
+  assert.equal(error.retryAfter, 30_000);
+  assert.equal(calls(), 1);
+  assert.deepEqual(waits, []);
+});
+
+test('the retries and the longest retry wait are options', async () => {
+  const waits: number[] = [];
+  let calls = 0;
+  const fetch = async () => (calls++ < 5 ? new Response(null, { status: 503, headers: { 'Retry-After': '30' } }) : new Response(null, { status: 202 }));
+  const hyppot = createHyppot({
+    baseUrl: 'https://hyppot.example.com', apiKey: 'k', preload: false, fetch: fetch as typeof globalThis.fetch,
+    trackingRetries: 5, maxTrackingRetryWait: 30_000,
+  });
+  await withInstantTimers(waits, () => hyppot.trackImpression({ experiment: 'checkout', variant: 'b', user: 'u1' }));
+  assert.equal(calls, 6);
+  assert.deepEqual(waits, [30_000, 30_000, 30_000, 30_000, 30_000]);
+});
+
+test('other calls refused with 429 throw HyppotRetryLaterError without being sent again', async () => {
+  const { hyppot, waits, calls } = refusingFetch({ status: 429, retryAfter: '1' });
+  const error = await withInstantTimers(waits, () => hyppot.getUserAliases('u1').then(() => assert.fail('expected an error'), (e: unknown) => e));
+  assert.ok(error instanceof HyppotRetryLaterError);
+  assert.equal(calls(), 1);
 });

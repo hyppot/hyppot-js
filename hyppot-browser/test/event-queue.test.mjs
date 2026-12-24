@@ -56,11 +56,12 @@ function emptyOk() {
   };
 }
 
-function httpError(status, body) {
+function httpError(status, body, retryAfter) {
+  const headers = { 'content-type': 'application/json', 'retry-after': retryAfter ?? null };
   return {
     ok: false,
     status,
-    headers: { get: () => 'application/json' },
+    headers: { get: (name) => headers[name.toLowerCase()] ?? null },
     json: async () => body,
     text: async () => JSON.stringify(body)
   };
@@ -929,3 +930,134 @@ test('the page remembers at most 1000 delivered impressions, forgetting the olde
   assert.equal(sent.length, 1002, 'the oldest one was forgotten and is sent again');
   assert.equal(sent[1001].user, 'user-0');
 });
+
+test('a 429 with Retry-After waits that long before sending again and keeps the event', { concurrency: false }, async () => {
+  const env = installBrowser(true);
+  const key = 'retry-after';
+  const sdk = await loadSdk();
+  const calls = [];
+  globalThis.fetch = (_url, init) => {
+    calls.push({ at: Date.now(), body: JSON.parse(init.body) });
+    if (calls.length === 1) {
+      return Promise.resolve(httpError(429, { error: 'Too many requests.' }, '2'));
+    }
+    return Promise.resolve(emptyOk());
+  };
+
+  const { tracker } = boot(sdk, env, key);
+  await assert.rejects(tracker.trackConversion(conversion()), (error) => error.status === 429 && error.retryAfterMs === 2000);
+  assert.equal(storedEvents(env.local, key).length, 1);
+  await delay(1700);
+  assert.equal(calls.length, 1, 'the backoff alone would have sent it by now');
+  await until(() => calls.length >= 2, 2000);
+  const waited = calls[1].at - calls[0].at;
+  assert.ok(waited >= 2000 && waited <= 3100, `waited ${waited} ms`);
+  assert.equal(calls[1].body.deduplicationKey, calls[0].body.deduplicationKey);
+  await until(() => storedEvents(env.local, key).length === 0);
+});
+
+test('the wait of a 503 holds back the next page and leaving the page', { concurrency: false }, async () => {
+  const env = installBrowser(true);
+  const key = 'retry-after-pages';
+  let sdk = await loadSdk();
+  const calls = [];
+  globalThis.fetch = (_url, init) => {
+    calls.push(JSON.parse(init.body).conversionType.type);
+    if (calls.length === 1) {
+      return Promise.resolve(httpError(503, { error: 'The tracking queue is full.' }, '2'));
+    }
+    return Promise.resolve(emptyOk());
+  };
+
+  const first = boot(sdk, env, key);
+  await assert.rejects(first.tracker.trackConversion(conversion('first')));
+  env.window.dispatchEvent(new Event('pagehide'));
+  await delay(20);
+  assert.equal(calls.length, 1);
+
+  sdk = await loadSdk();
+  const next = boot(sdk, env, key);
+  void next.tracker.trackConversion(conversion('on-the-next-page')).catch(() => undefined);
+  env.window.dispatchEvent(new Event('online'));
+  await delay(50);
+  assert.deepEqual(calls, ['first']);
+  assert.deepEqual(storedEvents(env.local, key).map((event) => event.payload.conversionType.type).sort(), ['first', 'on-the-next-page']);
+});
+
+test('a wait another tab starts after this one planned its retry holds this one too', { concurrency: false }, async () => {
+  const env = installBrowser(true);
+  const key = 'retry-after-other-tab';
+  const sdk = await loadSdk();
+  const calls = [];
+  // Queues left by the tests before can send through this fetch too.
+  globalThis.fetch = (_url, init) => {
+    if (JSON.parse(init.body).conversionType?.type !== 'other-tab') return Promise.resolve(emptyOk());
+    calls.push(Date.now());
+    return Promise.resolve(calls.length === 1 ? httpError(500, { error: 'Failed.' }) : emptyOk());
+  };
+
+  const { tracker } = boot(sdk, env, key);
+  await assert.rejects(tracker.trackConversion(conversion('other-tab')));
+  env.local.setItem(key + '_RetryAt', String(Date.now() + 2500));
+  await delay(1800);
+  assert.equal(calls.length, 1, 'the backoff of this tab alone would have sent it by now');
+  await until(() => calls.length >= 2, 2000);
+  assert.ok(calls[1] - calls[0] >= 2500, `waited ${calls[1] - calls[0]} ms`);
+});
+
+test('a Retry-After too long for a timer does not send at once', { concurrency: false }, async () => {
+  const env = installBrowser(true);
+  const key = 'retry-after-huge';
+  const sdk = await loadSdk();
+  let calls = 0;
+  globalThis.fetch = (_url, init) => {
+    if (JSON.parse(init.body).conversionType?.type !== 'huge-wait') return Promise.resolve(emptyOk());
+    calls++;
+    return Promise.resolve(httpError(429, { error: 'Too many requests.' }, '99999999'));
+  };
+
+  // The capped wait of an hour must not keep the test process alive.
+  const setTimer = globalThis.setTimeout;
+  globalThis.setTimeout = (callback, ms) => (ms > 60_000 ? setTimer(callback, ms).unref() : setTimer(callback, ms));
+  try {
+    const { tracker } = boot(sdk, env, key);
+    await assert.rejects(tracker.trackConversion(conversion('huge-wait')));
+    await delay(200);
+  } finally {
+    globalThis.setTimeout = setTimer;
+  }
+  assert.equal(calls, 1);
+  assert.equal(storedEvents(env.local, key).length, 1);
+});
+
+for (const [name, ahead] of [['far past any timer', 9e15], ['past the longest wait the queue sets', 2 * 60 * 60 * 1000]]) {
+  test(`a stored wait ${name} is a broken value and does not hold the events`, { concurrency: false }, async () => {
+    const env = installBrowser(true);
+    const key = 'retry-at-broken';
+    const sdk = await loadSdk();
+    let calls = 0;
+    globalThis.fetch = (_url, init) => {
+      if (JSON.parse(init.body).conversionType?.type !== 'stored-broken-wait') return Promise.resolve(emptyOk());
+      calls++;
+      return Promise.resolve(emptyOk());
+    };
+    env.local.setItem(key + '_RetryAt', String(Date.now() + ahead));
+
+    const setTimer = globalThis.setTimeout;
+    let longTimers = 0;
+    globalThis.setTimeout = (callback, ms) => {
+      if (ms <= 60_000) return setTimer(callback, ms);
+      longTimers++;
+      return setTimer(callback, ms).unref();
+    };
+    try {
+      const { tracker } = boot(sdk, env, key);
+      tracker.trackConversion(conversion('stored-broken-wait')).catch(() => {});
+      await delay(200);
+    } finally {
+      globalThis.setTimeout = setTimer;
+    }
+    assert.equal(calls, 1);
+    assert.equal(longTimers, 0);
+  });
+}

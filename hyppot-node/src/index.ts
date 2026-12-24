@@ -5,5 +5,5 @@ export { SampleAdequacyLevel, SampleRatioStatus } from './client/statistics';
 export type { ResolvedVariant, VariableValue } from './client/variant';
 export { verifyWebhookSignature, webhookSignatureHeader, defaultWebhookTolerance } from './client/webhook';
 export type { WebhookHandler, WebhookRequest } from './client/webhook';
-export { HyppotError, HyppotAuthorizationError, HyppotValidationError } from './client/errors';
+export { HyppotError, HyppotAuthorizationError, HyppotValidationError, HyppotRetryLaterError } from './client/errors';
 export type { UserAttributes } from './resolving/targeting';

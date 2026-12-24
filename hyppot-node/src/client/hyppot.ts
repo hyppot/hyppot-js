@@ -22,6 +22,13 @@ export interface HyppotOptions {
   cacheLifetime?: number;
   /** How long a request to Hyppot may take before it fails, in milliseconds; 100 seconds by default, as HttpClient.Timeout. */
   timeout?: number;
+  /** How many times an impression or conversion refused with 429 or 503 is sent again before the call throws; 2 by default. */
+  trackingRetries?: number;
+  /**
+   * The longest Retry-After a tracking call waits for, in milliseconds; 5 seconds by default. A longer one throws
+   * HyppotRetryLaterError at once, so a request is not held up and the caller can keep the event and send it later.
+   */
+  maxTrackingRetryWait?: number;
   /** Downloads the definitions when the client is created, so the first resolve does not wait; true by default. */
   preload?: boolean;
   /** Called with errors that no call can throw, such as a failed refresh in the background. */
@@ -77,7 +84,7 @@ export function createHyppot(options: HyppotOptions): Hyppot {
   if (options.preload ?? true) definitions.refresh().catch(onError);
 
   return {
-    ...createTracking(http),
+    ...createTracking(http, { retries: options.trackingRetries ?? 2, maxWait: options.maxTrackingRetryWait ?? 5_000 }),
     ...createStatistics(http),
     async resolveExperiment(experimentId, userId, attributes) {
       const experiment = (await definitions.get()).experiments.get(experimentId);

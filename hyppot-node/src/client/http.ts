@@ -1,4 +1,4 @@
-import { HyppotAuthorizationError, HyppotError, HyppotValidationError } from './errors';
+import { HyppotAuthorizationError, HyppotError, HyppotRetryLaterError, HyppotValidationError } from './errors';
 
 export interface HttpOptions {
   baseUrl: string | URL;
@@ -59,10 +59,22 @@ async function ensureSuccess(response: Response): Promise<void> {
     const body = await response.text();
     throw new HyppotValidationError(validationErrors(body), body);
   }
+  if (response.status === 429 || response.status === 503) {
+    throw new HyppotRetryLaterError(response.status, retryAfter(response.headers.get('retry-after')), await response.text());
+  }
   // 202: tracking accepted into the server's queue (ADR 0010).
   if (response.status !== 200 && response.status !== 202) {
     throw new HyppotError(`Unexpected error: Hyppot returned ${response.status}`, response.status, await response.text());
   }
+}
+
+/** Reads Retry-After as seconds or an HTTP date, in milliseconds. */
+function retryAfter(value: string | null): number | undefined {
+  const text = value?.trim();
+  if (!text) return undefined;
+  if (/^\d+$/.test(text)) return Number(text) * 1000;
+  const date = Date.parse(text);
+  return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
 }
 
 function validationErrors(body: string): Record<string, string[]> {

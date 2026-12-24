@@ -1,4 +1,4 @@
-import { ApiError } from "./ApiError";
+import { ApiError, parseRetryAfter } from "./ApiError";
 
 export class ApiClientBase {
   constructor(private readonly basePath: string) { }
@@ -100,6 +100,8 @@ export class ApiClientBase {
   }
 
   private async handleErrorResponse(response: Response): Promise<never> {
+    const retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
+    const fail = (message: string) => new ApiError(message, response.status, retryAfterMs);
     const contentType = response.headers.get("content-type");
 
     if (contentType && contentType.includes("application/json")) {
@@ -120,26 +122,26 @@ export class ApiClientBase {
             }
           }
 
-          throw new ApiError(errorMessages.join("; "), response.status);
+          throw fail(errorMessages.join("; "));
         }
 
         // Handle other JSON error responses
         if (errorData.title) {
-          throw new ApiError(errorData.title, response.status);
+          throw fail(errorData.title);
         }
 
-        throw new ApiError(`HTTP request failed: ${response.status}`, response.status);
+        throw fail(`HTTP request failed: ${response.status}`);
       } catch (parseError) {
         if (parseError instanceof ApiError) {
           throw parseError;
         }
 
-        throw new ApiError(`HTTP request failed: ${response.status}`, response.status);
+        throw fail(`HTTP request failed: ${response.status}`);
       }
     } else {
       // Handle non-JSON error responses
       const errorText = await response.text();
-      throw new ApiError(errorText || `HTTP request failed: ${response.status}`, response.status);
+      throw fail(errorText || `HTTP request failed: ${response.status}`);
     }
   }
 }

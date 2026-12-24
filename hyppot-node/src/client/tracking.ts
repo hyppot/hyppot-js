@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IExperimentConversionModel, IExperimentImpressionModel } from '@hyppot/types';
 import { FeatureToggleOff, FeatureToggleOn } from '../resolving/assignment';
+import { HyppotRetryLaterError } from './errors';
 import type { Http } from './http';
 import type { VariableValue } from './variant';
 
@@ -41,24 +42,45 @@ export interface HyppotTracking {
   getUserAliases(userId: string): Promise<string[]>;
 }
 
-export function createTracking(http: Http): HyppotTracking {
+export interface RetryOptions {
+  retries: number;
+  maxWait: number;
+}
+
+const firstBackoff = 500;
+
+// Sending again is safe: the server drops a repeated event by its deduplication key.
+async function postWithRetries(http: Http, path: string, body: unknown, { retries, maxWait }: RetryOptions): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await http.post(path, body);
+    } catch (e) {
+      if (!(e instanceof HyppotRetryLaterError) || attempt >= retries || (e.retryAfter ?? 0) > maxWait) throw e;
+      const wait = Math.max(e.retryAfter ?? 0, firstBackoff * 2 ** attempt);
+      // Up to half again at random, so clients refused together do not all come back at once.
+      await new Promise((resolve) => setTimeout(resolve, wait * (1 + Math.random() / 2)));
+    }
+  }
+}
+
+export function createTracking(http: Http, retry: RetryOptions): HyppotTracking {
   const impression = ({ experiment, variant, user, eventDate, deduplicationKey }: ImpressionEvent, kind?: string) =>
-    http.post('track/impression', {
+    postWithRetries(http, 'track/impression', {
       experiment, variant, user, eventDate: eventDate ?? new Date(), deduplicationKey, kind,
-    } satisfies IExperimentImpressionModel);
+    } satisfies IExperimentImpressionModel, retry);
 
   return {
     trackImpression: (event) => impression(event),
     trackFeatureToggleExposure: ({ featureToggle, isOn, ...event }) =>
       impression({ ...event, experiment: featureToggle, variant: isOn ? FeatureToggleOn : FeatureToggleOff }, 'featureToggle'),
     trackConversion: ({ conversionType, user, eventDate, deduplicationKey, metrics }) =>
-      http.post('track/conversion', {
+      postWithRetries(http, 'track/conversion', {
         conversionType: { type: conversionType },
         user,
         eventDate: eventDate ?? new Date(),
         deduplicationKey: deduplicationKey ?? randomUUID(),
         metrics: Object.entries(metrics ?? {}).map(([name, value]) => ({ name, value })),
-      } satisfies IExperimentConversionModel),
+      } satisfies IExperimentConversionModel, retry),
     aliasUsers: (userIds, keepAtLeastUntil) => http.post('userAlias', { userIds, keepAtLeastUntil }),
     getUserAliases: (userId) => http.get<string[]>(`userAlias/${encodeURIComponent(userId)}`),
   };

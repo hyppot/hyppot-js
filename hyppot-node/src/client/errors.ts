@@ -15,3 +15,13 @@ export class HyppotValidationError extends HyppotError {
     super(`Hyppot refused the request: ${Object.values(errors).flat().join(' ') || 'unknown error'}`, 400, body);
   }
 }
+
+/**
+ * The server refused the request with 429 (rate limit) or 503 (tracking queue full), as HyppotRetryLaterException in .NET;
+ * `retryAfter` is the wait it asked for, in milliseconds.
+ */
+export class HyppotRetryLaterError extends HyppotError {
+  constructor(status: number, readonly retryAfter: number | undefined, body?: string) {
+    super(`Hyppot asked to retry later: it returned ${status}`, status, body);
+  }
+}

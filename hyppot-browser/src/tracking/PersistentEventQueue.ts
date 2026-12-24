@@ -33,6 +33,15 @@ export const defaultEventQueueLimits: EventQueueLimits = {
 
 const INITIAL_RETRY_MS = 1000;
 const MAX_RETRY_MS = 30 * 1000;
+// A longer timer would fire at once, so a Retry-After past it would turn into a flood.
+const MAX_RETRY_AFTER_MS = 60 * 60 * 1000;
+// The longest wait scheduleRetry stores (Retry-After plus half of it at random). A
+// later end is a broken value or a clock set back: cut to this it would never end,
+// left as it is its timer would fire at once and spin, so it is ignored.
+const MAX_HOLD_MS = MAX_RETRY_AFTER_MS * 1.5;
+// Suffix of the storage key that keeps the end of a Retry-After wait, so the
+// next pages and the other tabs wait too instead of sending at once.
+const RETRY_AT_SUFFIX = "_RetryAt";
 // Hyppot ignores a second impression of the same user in the same experiment
 // within ImpressionLength (24 hours by default). An impression of the same
 // user, experiment and variant inside this window, waiting or delivered by
@@ -114,6 +123,8 @@ export class PersistentEventQueue {
   private readonly storageAvailable: boolean;
   private draining = false;
   private backoffMs = INITIAL_RETRY_MS;
+  // End of the wait a 429 or 503 asked for (epoch ms).
+  private retryAt = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -133,7 +144,7 @@ export class PersistentEventQueue {
 
   recover(): void {
     this.backoffMs = INITIAL_RETRY_MS;
-    void this.flush();
+    this.flushUnlessHeld();
   }
 
   submit(kind: QueuedTrackingEvent["kind"], payload: TrackingPayload): Promise<void> {
@@ -162,6 +173,10 @@ export class PersistentEventQueue {
 
   /** Sends every waiting event now, in parallel, with keepalive. Used when the page is hidden or unloaded. */
   sendAllNow(): void {
+    if (this.heldForMs() > 0) {
+      return;
+    }
+
     this.clearTimer();
     this.applyLimits();
     for (const event of this.events.slice()) {
@@ -179,7 +194,7 @@ export class PersistentEventQueue {
           this.sending.delete(event.id);
           this.failed(event.id, error);
           if (isRetryable(error) && !this.draining && this.timer === null) {
-            this.scheduleRetry();
+            this.scheduleRetry(error);
           }
         }
       );
@@ -220,7 +235,7 @@ export class PersistentEventQueue {
 
         this.failed(next.id, error);
         if (isRetryable(error)) {
-          this.scheduleRetry();
+          this.scheduleRetry(error);
           return;
         }
       }
@@ -248,7 +263,15 @@ export class PersistentEventQueue {
   }
 
   private requestFlush(): void {
-    if (this.timer !== null) {
+    if (this.timer === null) {
+      this.flushUnlessHeld();
+    }
+  }
+
+  private flushUnlessHeld(): void {
+    const hold = this.heldForMs();
+    if (hold > 0) {
+      this.startTimer(hold);
       return;
     }
 
@@ -377,13 +400,52 @@ export class PersistentEventQueue {
     }
   }
 
-  private scheduleRetry(): void {
+  // Waits the backoff, or the Retry-After of a 429 or 503 when it is longer,
+  // plus a random share of it, so pages refused together do not come back together.
+  private scheduleRetry(error?: unknown): void {
+    const asked = error instanceof ApiError && error.retryAfterMs ? Math.min(error.retryAfterMs, MAX_RETRY_AFTER_MS) : 0;
+    const base = Math.max(this.backoffMs, asked);
+    const wait = base + Math.random() * base / 2;
+    this.backoffMs = Math.min(this.backoffMs * 2, MAX_RETRY_MS);
+    if (asked > 0) {
+      this.holdUntil(Date.now() + wait);
+    }
+    this.startTimer(wait);
+  }
+
+  private startTimer(ms: number): void {
     this.clearTimer();
     this.timer = setTimeout(() => {
       this.timer = null;
-      void this.flush();
-    }, this.backoffMs);
-    this.backoffMs = Math.min(this.backoffMs * 2, MAX_RETRY_MS);
+      this.requestFlush();
+    }, ms);
+  }
+
+  private holdUntil(time: number): void {
+    this.retryAt = time;
+    if (!this.storageAvailable) {
+      return;
+    }
+
+    try {
+      localStorage.setItem(this.storageKey + RETRY_AT_SUFFIX, String(Math.round(time)));
+    } catch {
+      // The wait still holds on this page.
+    }
+  }
+
+  private heldForMs(): number {
+    const now = Date.now();
+    const left = (retryAt: number) => (retryAt - now <= MAX_HOLD_MS ? Math.max(0, retryAt - now) : 0);
+    let held = left(this.retryAt);
+    if (this.storageAvailable) {
+      try {
+        held = Math.max(held, left(Number(localStorage.getItem(this.storageKey + RETRY_AT_SUFFIX)) || 0));
+      } catch {
+        // Only the wait of this page is known.
+      }
+    }
+    return held;
   }
 
   private clearTimer(): void {
