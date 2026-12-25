@@ -31,6 +31,8 @@ export function createHttp({ baseUrl, apiKey, environment, pathPrefix, sdkVersio
       method,
       headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
+      // A redirect would carry the API key header to wherever it points, also another host.
+      redirect: 'manual',
       signal: AbortSignal.timeout(timeout),
     });
     await ensureSuccess(response);
@@ -50,10 +52,15 @@ export function createHttp({ baseUrl, apiKey, environment, pathPrefix, sdkVersio
 }
 
 async function ensureSuccess(response: Response): Promise<void> {
-  // Without a valid key the admin cookie scheme redirects to the login page, which fetch follows to HTML.
-  const redirectedToLogin = response.redirected && /\/Identity\/Account\/Login|ReturnUrl=/i.test(response.url);
-  const html = (response.headers.get('content-type') ?? '').startsWith('text/html');
-  if (redirectedToLogin || html) throw authFailed();
+  if (response.status >= 300 && response.status < 400) {
+    const location = response.headers.get('location') ?? '';
+    // Without a valid key the admin cookie scheme sends the SDK to the sign-in page.
+    if (/\/Identity\/Account\/Login|ReturnUrl=/i.test(location)) throw authFailed();
+    throw new HyppotError(
+      `Hyppot answered ${response.status} with a redirect to ${location}; the SDK follows no redirects (they would take the API key along), so set baseUrl to the address Hyppot answers at`,
+      response.status);
+  }
+  if ((response.headers.get('content-type') ?? '').startsWith('text/html')) throw authFailed();
   if (response.status === 401 || response.status === 403) {
     // A 403 also says the key belongs to another environment than the one asked for (ADR 0027).
     throw authFailed(serverError(await response.text()));

@@ -1,4 +1,6 @@
 import { strict as assert } from 'node:assert';
+import { createServer, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -127,15 +129,42 @@ test('a refused API key is an authorization error', async () => {
   }
 });
 
+async function listen(answer: (response: ServerResponse) => void): Promise<{ url: string; apiKeys: (string | undefined)[]; close: () => void }> {
+  const apiKeys: (string | undefined)[] = [];
+  const server = createServer((request, response) => {
+    apiKeys.push(request.headers['x-api-key'] as string | undefined);
+    answer(response);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  return { url: `http://127.0.0.1:${port}/`, apiKeys, close: () => server.close() };
+}
+
+for (const status of [302, 307]) {
+  test(`a ${status} redirect to another address is not followed, so the API key stays with Hyppot`, async () => {
+    const elsewhere = await listen((response) => response.end('{}'));
+    const hyppot = await listen((response) => response.writeHead(status, { location: `${elsewhere.url}hyppot/track/impression` }).end());
+    try {
+      const client = createHyppot({ baseUrl: hyppot.url, apiKey: 'secret-key', onError: () => {} });
+      await assert.rejects(client.trackImpression({ experiment: 'e', variant: 'v', user: 'u' }),
+        (error: unknown) => error instanceof HyppotError && error.message.includes(elsewhere.url));
+      assert.deepEqual([...new Set(hyppot.apiKeys)], ['secret-key']);
+      assert.deepEqual(elsewhere.apiKeys, []);
+    } finally {
+      elsewhere.close();
+      hyppot.close();
+    }
+  });
+}
+
 test('a redirect to the login page is an authorization error', async () => {
-  const login = () => {
-    const response = Response.json({});
-    Object.defineProperty(response, 'redirected', { value: true });
-    Object.defineProperty(response, 'url', { value: 'https://hyppot.example.com/Identity/Account/Login?ReturnUrl=%2F' });
-    return response;
-  };
-  const hyppot = createHyppot({ ...options, fetch: fakeFetch(login).fetch });
-  await assert.rejects(hyppot.resolveExperiment('checkout', 'u1'), HyppotAuthorizationError);
+  const hyppot = await listen((response) => response.writeHead(302, { location: '/Identity/Account/Login?ReturnUrl=%2Fhyppot' }).end());
+  try {
+    const client = createHyppot({ baseUrl: hyppot.url, apiKey: 'secret-key' });
+    await assert.rejects(client.resolveExperiment('checkout', 'u1'), HyppotAuthorizationError);
+  } finally {
+    hyppot.close();
+  }
 });
 
 test('a bad request carries the validation errors of the server', async () => {
